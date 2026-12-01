@@ -7,7 +7,7 @@ from fastapi.templating import Jinja2Templates
 from dotenv import load_dotenv
 
 # Import your unified live game server instance directly
-from services.map_rasterizer.game_server import game_server
+from services.app.game_server import game_server
 
 # Load environment variables out of your local .env file
 load_dotenv()
@@ -24,7 +24,7 @@ templates = Jinja2Templates(directory="templates")
 # 2. Dynamic Web Page Asset Index Router Route Path
 @router.get("/", response_class=HTMLResponse)
 async def get_game(request: Request):
-    response = templates.TemplateResponse(request, "map_rasterizer.html")
+    response = templates.TemplateResponse(request, "game_1.html")
     
     # Force the local web browser to completely drop historical JavaScript asset caches
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
