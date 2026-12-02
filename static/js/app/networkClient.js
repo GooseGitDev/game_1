@@ -1,4 +1,5 @@
-import { applyServerSnapshot } from './ecsRegistryClient.js';
+// static/js/app/networkClient.js
+import { applyServerSnapshot } from './ecsRegistryClient.js?v=30';
 
 let socket = null;
 let pingInterval = null;
@@ -13,10 +14,14 @@ export function connectSocket(registry) {
     socket.onopen = () => {
         registry.connected = true;
         if (statusEl) {
-            statusEl.innerText = "Network Engine Status: Secured WebSocket Connected!";
+            statusEl.innerText = "Network Engine Status: Secured 3D WebSocket Connected!";
             statusEl.style.color = "#00ffcc";
         }
-        socket.send(JSON.stringify({ type: "AUTH", token: window.AUTH_TOKEN || null }));
+        socket.send(JSON.stringify({
+            type: "AUTH",
+            userId: registry.auth?.userId || null,
+            token: registry.auth?.token || null
+        }));
 
         pingInterval = setInterval(() => {
             if (socket && socket.readyState === WebSocket.OPEN) {
@@ -29,6 +34,7 @@ export function connectSocket(registry) {
         const data = JSON.parse(event.data);
         if (data.type === "WELCOME") {
             registry.localId = String(data.id);
+            if (data.seed !== undefined) registry.seed = data.seed;
         } else if (data.type === "STATE") {
             applyServerSnapshot(registry, data.entities);
         } else if (data.type === "PONG") {
@@ -49,9 +55,16 @@ export function connectSocket(registry) {
 export function sendInputIfChanged(registry) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
-    const serialized = JSON.stringify(registry.keys);
-    if (serialized !== registry.lastSentKeys) {
-        registry.lastSentKeys = serialized;
-        socket.send(JSON.stringify({ type: "INPUT", keys: registry.keys }));
+    const packet = {
+        type: "INPUT",
+        mx: Number(registry.input.moveX.toFixed(2)),
+        mz: Number(registry.input.moveZ.toFixed(2)),
+        yaw: Number(registry.cameraYaw.toFixed(3)),
+        sprint: registry.input.sprint
+    };
+    const serialized = JSON.stringify(packet);
+    if (serialized !== registry.lastSentPacket) {
+        registry.lastSentPacket = serialized;
+        socket.send(serialized);
     }
 }

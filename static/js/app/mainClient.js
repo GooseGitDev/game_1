@@ -1,26 +1,18 @@
-import { createRegistry } from './ecsRegistryClient.js';
-import { connectSocket } from './networkClient.js';
-import { initInputListeners, startClientLoop } from './gameClient.js';
-import { initDebugControls } from './debugClient.js';
+// static/js/app/mainClient.js
+import { createRegistry } from './ecsRegistryClient.js?v=30';
+import { connectSocket } from './networkClient.js?v=30';
+import { initControllerSystem } from './controllerClient.js?v=30';
+import { startClientLoop } from './gameClient.js?v=30';
+import { initDebugControls } from './debugClient.js?v=30';
 
-export async function bootGameEngine(canvas, auth = null) {
-    if (!canvas) return;
+export async function bootGameEngine(viewportWrap, gameCanvas, debugCanvas, auth = null) {
+    if (!gameCanvas || !debugCanvas) return;
 
-    canvas.width = 600;
-    canvas.height = 400;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    // 1. Initialize pure game state
     const registry = createRegistry();
     registry.auth = auth;
 
-    // 2. Future async asset preloader hook:
-    // await preloadAssets(registry);
-
-    // 3. Boot engine systems & game loop
     initDebugControls();
-    initInputListeners(canvas, registry);
+    initControllerSystem(viewportWrap, gameCanvas, registry);
     connectSocket(registry);
-    startClientLoop(canvas, ctx, registry);
+    startClientLoop(gameCanvas, debugCanvas, registry);
 }

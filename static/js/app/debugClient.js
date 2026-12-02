@@ -1,7 +1,12 @@
+import * as THREE from 'three';
+import { CHUNK_SIZE } from './worldClient.js';
+
 export const DEBUG_CONFIG = {
     enabled: true,
     toggleKey: 'F3'
 };
+
+const projVec = new THREE.Vector3();
 
 export function initDebugControls() {
     window.addEventListener('keydown', (e) => {
@@ -12,87 +17,86 @@ export function initDebugControls() {
     });
 }
 
-// Helper for any system to queue a custom pointer/vector for this frame
-export function debugVector(registry, x, y, vx, vy, color = '#ffff00', label = '') {
-    if (!DEBUG_CONFIG.enabled) return;
-    registry.debugQueue.push({ type: 'vector', x, y, vx, vy, color, label });
+function projectToScreen(x, y, z, camera, canvas) {
+    projVec.set(x, y, z).project(camera);
+    if (projVec.z > 1) return null; // Behind camera
+    return {
+        x: (projVec.x * 0.5 + 0.5) * canvas.width,
+        y: (-projVec.y * 0.5 + 0.5) * canvas.height
+    };
 }
 
-export function renderDebugOverlay(ctx, canvas, registry) {
+export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
+    debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
     if (!DEBUG_CONFIG.enabled) {
         registry.debugQueue.length = 0;
         return;
     }
 
-    ctx.save();
+    debugCtx.save();
 
-    // 1. Velocity vectors & coordinate tags for all players
+    // 1. Project 3D Compass Labels (+X East, +Y Up, -Z North)
+    const compassPoints = [
+        { pos: [10.5, 0.4, 0], label: '+X EAST', color: '#ff4d6d' },
+        { pos: [0, 10.5, 0], label: '+Y UP (10m)', color: '#80ed99' },
+        { pos: [0, 0.4, -10.5], label: '-Z NORTH', color: '#00ffcc' }
+    ];
+    debugCtx.font = '11px monospace';
+    for (const pt of compassPoints) {
+        const scr = projectToScreen(pt.pos[0], pt.pos[1], pt.pos[2], camera, debugCanvas);
+        if (scr) {
+            debugCtx.fillStyle = pt.color;
+            debugCtx.fillText(pt.label, scr.x, scr.y);
+        }
+    }
+
+    // 2. Project entity tags & heading arrows
     for (const id of Object.keys(registry.posX)) {
         const x = registry.posX[id];
         const y = registry.posY[id];
-        const vx = registry.velX[id];
-        const vy = registry.velY[id];
+        const z = registry.posZ[id];
+        const yaw = registry.yaw[id] || 0;
 
-        drawArrow(ctx, x, y, x + vx * 0.25, y + vy * 0.25, '#ffd166');
-        ctx.fillStyle = '#aaaaaa';
-        ctx.font = '10px monospace';
-        ctx.fillText(`#${id} (${Math.round(x)},${Math.round(y)})`, x + 12, y + 4);
-    }
+        const headScr = projectToScreen(x, y + 2.05, z, camera, debugCanvas);
+        if (headScr) {
+            const stateTag = registry.online[id] === false ? ' [OFFLINE]' : '';
+            debugCtx.fillStyle = '#ffffff';
+            debugCtx.fillText(`#${id}${stateTag} (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`, headScr.x - 35, headScr.y);
+        }
 
-    // 2. Custom queued vectors/pointers from systems
-    for (const cmd of registry.debugQueue) {
-        if (cmd.type === 'vector') {
-            drawArrow(ctx, cmd.x, cmd.y, cmd.x + cmd.vx, cmd.y + cmd.vy, cmd.color);
-            if (cmd.label) {
-                ctx.fillStyle = cmd.color;
-                ctx.fillText(cmd.label, cmd.x + cmd.vx + 4, cmd.y + cmd.vy);
-            }
+        // Heading arrow 1.5m forward
+        const baseScr = projectToScreen(x, y + 0.15, z, camera, debugCanvas);
+        const tipScr = projectToScreen(x - Math.sin(yaw) * 1.6, y + 0.15, z - Math.cos(yaw) * 1.6, camera, debugCanvas);
+        if (baseScr && tipScr) {
+            debugCtx.strokeStyle = '#ffd166';
+            debugCtx.lineWidth = 2;
+            debugCtx.beginPath();
+            debugCtx.moveTo(baseScr.x, baseScr.y);
+            debugCtx.lineTo(tipScr.x, tipScr.y);
+            debugCtx.stroke();
         }
     }
-    registry.debugQueue.length = 0;
 
-    // 3. Mouse crosshair & pointer coordinates
-    if (registry.mouse.inside) {
-        const { x, y } = registry.mouse;
-        ctx.strokeStyle = 'rgba(0, 255, 204, 0.5)';
-        ctx.beginPath();
-        ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y);
-        ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8);
-        ctx.stroke();
+    // 3. Top-left 3D spatial & chunk telemetry HUD
+    const lid = registry.localId;
+    const lx = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
+    const ly = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : 0;
+    const lz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
+    const cx = Math.floor(lx / CHUNK_SIZE);
+    const cz = Math.floor(lz / CHUNK_SIZE);
 
-        ctx.fillStyle = '#00ffcc';
-        ctx.font = '11px monospace';
-        ctx.fillText(`ptr: ${Math.round(x)}, ${Math.round(y)}`, x + 10, y - 8);
-    }
-
-    // 4. Top-left telemetry HUD
-    const playerCount = Object.keys(registry.posX).length;
     const lines = [
-        `[DEBUG ${DEBUG_CONFIG.toggleKey}: ON]`,
-        `FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
-        `Local ID: #${registry.localId ?? '?'} | Players: ${playerCount}`,
-        `Keys: U:${+registry.keys.up} D:${+registry.keys.down} L:${+registry.keys.left} R:${+registry.keys.right}`
+        `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON] Seed: ${registry.seed}`,
+        `FPS: ${registry.fps} | Ping: ${registry.pingMs}ms | Entities: ${Object.keys(registry.posX).length}`,
+        `XYZ: ${lx.toFixed(1)}m, ${ly.toFixed(1)}m, ${lz.toFixed(1)}m (Layer ${registry.activeLayer})`,
+        `Chunk: [${cx}, ${cz}] | Yaw: ${(registry.cameraYaw * 57.2958).toFixed(0)}° (Drag Mouse to Orbit)`
     ];
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-    ctx.fillRect(6, 6, 235, lines.length * 15 + 8);
-    ctx.fillStyle = '#00ffcc';
-    ctx.font = '11px monospace';
-    lines.forEach((line, i) => ctx.fillText(line, 12, 20 + i * 15));
+    debugCtx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    debugCtx.fillRect(8, 8, 330, lines.length * 16 + 8);
+    debugCtx.fillStyle = '#00ffcc';
+    debugCtx.font = '11px monospace';
+    lines.forEach((line, i) => debugCtx.fillText(line, 14, 22 + i * 16));
 
-    ctx.restore();
-}
-
-function drawArrow(ctx, x1, y1, x2, y2, color) {
-    if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.lineTo(x2 - 6 * Math.cos(angle - 0.5), y2 - 6 * Math.sin(angle - 0.5));
-    ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - 6 * Math.cos(angle + 0.5), y2 - 6 * Math.sin(angle + 0.5));
-    ctx.stroke();
+    debugCtx.restore();
 }

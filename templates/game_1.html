@@ -3,37 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Game 1</title>
+    <title>Game 1 - 3D Engine</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+	<script type="importmap">
+	{
+		"imports": {
+			"three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com"
+		}
+	}
+	</script>
     <style>
-        body { margin: 0; background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; }
-        header { background: #1e1e1e; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #333; }
+        body { margin: 0; background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        header { background: #1e1e1e; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #333; }
         .nav-brand { font-size: 18px; font-weight: bold; color: #00ffcc; }
         .user-badge { font-size: 14px; background: #2a2a2a; padding: 6px 12px; border-radius: 4px; color: #aaa; }
         .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
         .btn-home { background: #444; color: white; margin-right: 10px; }
         .btn-logout { background: #ff3333; color: white; }
         .game-zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        canvas { border: 2px solid #333; background: #db6730; }
-        #status { margin-top: 10px; color: #00ffcc; font-size: 14px; }
+        .viewport-wrap { position: relative; width: 800px; height: 500px; border: 2px solid #333; background: #0b0e14; }
+        .viewport-wrap canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+        #debugCanvas { pointer-events: none; z-index: 10; }
+        #status { margin-top: 8px; color: #00ffcc; font-size: 13px; }
     </style>
 </head>
 <body>
-    
     <header>
-        <div class="nav-brand">Project: game_1</div>
+        <div class="nav-brand">Project: game_1 (3D DOD Engine)</div>
         <div>
             <span class="user-badge" id="game-user-email">Verifying Session Token...</span>
-            <!-- <a href="https://onrender.com" id="return-home-btn" class="btn btn-home">← Return Home Hub</a> -->
-             <a href="https://landing-page-xlpu.onrender.com" id="return-home-btn" class="btn btn-home">← Return Home Hub</a> 
+            <a href="https://landing-page-xlpu.onrender.com" id="return-home-btn" class="btn btn-home">← Return Home Hub</a>
             <button class="btn btn-logout" id="game-logout-btn">Log Out</button>
         </div>
     </header>
 
     <div class="game-zone">
-        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        <div class="viewport-wrap" id="viewportWrap">
+            <canvas id="gameCanvas" width="800" height="500"></canvas>
+            <canvas id="debugCanvas" width="800" height="500"></canvas>
+            <div id="virtualPadLayer"></div>
+        </div>
         <div id="status">Network Engine Status: Connecting Socket Interface Pipeline...</div>
     </div>
+
 
     <!-- 1. Website Auth & Header Controls -->
     <script>
@@ -44,20 +57,14 @@
             : "https://landing-page-xlpu.onrender.com";
 
         document.getElementById('return-home-btn').href = HOME_URL;
-
         window.supabaseClient = window.supabase.createClient(REAL_SUPABASE_URL, REAL_SUPABASE_ANON_KEY, {
             auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
         });
 
-        // Wire website logout button
         document.getElementById('game-logout-btn').addEventListener('click', async (e) => {
             e.preventDefault();
             document.getElementById('game-user-email').innerText = "Signing out...";
-            try {
-                await window.supabaseClient.auth.signOut();
-            } catch (err) {
-                console.warn("Signout cleanup warning:", err);
-            }
+            try { await window.supabaseClient.auth.signOut(); } catch (err) {}
             localStorage.clear();
             sessionStorage.clear();
             window.location.replace(HOME_URL + "?action=logout");
@@ -83,11 +90,9 @@
                 if (!user || error) {
                     emailBadge.innerText = "Auth Error: Session Unverified";
                     emailBadge.style.color = "#ff3333";
-                    alert("Session Expired or Untrusted. Returning to Landing Page.");
                     window.location.href = HOME_URL;
                     return null;
                 }
-
                 emailBadge.innerText = user.email;
                 return user;
             } catch (err) {
@@ -95,38 +100,28 @@
                 return null;
             }
         }
-
         window.AUTH_SYNC_PROMISE = verifyWebsiteSession();
     </script>
 
-    <!-- 2. Crossover Bridge -> Pure Game Engine Boot -->
+    <!-- 2. Crossover Bridge -> Pure 3D Game Engine Boot -->
     <script type="module">
-        import { buildGameAuthPayload } from '/static/js/app/authShellClient.js?v=14';
-        import { bootGameEngine } from '/static/js/app/mainClient.js?v=14';
-
         window.AUTH_SYNC_PROMISE.then(async (verifiedUser) => {
             if (!verifiedUser) return;
-
-            const authPayload = await buildGameAuthPayload(verifiedUser);
-            const canvas = document.getElementById('gameCanvas');
-            bootGameEngine(canvas, authPayload);
+            try {
+                const { buildGameAuthPayload } = await import('/static/js/app/authShellClient.js?v=20');
+                const { bootGameEngine } = await import('/static/js/app/mainClient.js?v=20');
+                const authPayload = await buildGameAuthPayload(verifiedUser);
+                await bootGameEngine(
+                    document.getElementById('viewportWrap'),
+                    document.getElementById('gameCanvas'),
+                    document.getElementById('debugCanvas'),
+                    authPayload
+                );
+            } catch (err) {
+                console.error("🚨 3D Engine Boot Failure:", err);
+                document.getElementById('status').innerText = "Boot Error: " + err.message;
+            }
         });
     </script>
-
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
