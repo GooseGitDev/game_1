@@ -15,7 +15,7 @@
         .btn-home { background: #444; color: white; margin-right: 10px; }
         .btn-logout { background: #ff3333; color: white; }
         .game-zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        canvas { border: 2px solid #333; background: #589955; }
+        canvas { border: 2px solid #333; background: #f8fc04; }
         #status { margin-top: 10px; color: #00ffcc; font-size: 14px; }
     </style>
 </head>
@@ -94,11 +94,15 @@
                 }
 
                 // Verify and extract the authentic user profile details
+                // Verify and extract the authentic user profile details
                 const { data: { user }, error: userError } = await window.supabaseClient.auth.getUser();
                 if (user && !userError) {
+                    const { data: { session } } = await window.supabaseClient.auth.getSession();
+                    window.AUTH_TOKEN = session?.access_token || accessToken;
                     return user;
                 }
                 return null;
+
 
             } catch (err) {
                 console.error("HTML Master Auth Sync Error:", err);
@@ -112,7 +116,7 @@
     <!-- 2. Main Game Module Launcher -->
     <script type="module">
         // Bump cache-buster string to version 11 to override browser local history storage
-        import { initGame } from '/static/js/app/mainClient.js?v=11';
+        import { initGame } from '/static/js/app/mainClient.js?v=12';
 
         window.AUTH_SYNC_PROMISE.then((verifiedUser) => {
             if (verifiedUser) {

@@ -1,69 +1,50 @@
-
-import os
-from fastapi import FastAPI, APIRouter, Request, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+import asyncio
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from dotenv import load_dotenv
 
-# Import your unified live game server instance directly
-from services.app.game_server import game_server
+from services.app.game_server import server_registry, run_server_loop
+from services.app.network_server import on_connect, on_disconnect, on_message
 
-# Load environment variables out of your local .env file
 load_dotenv()
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    loop_task = asyncio.create_task(run_server_loop(server_registry, tick_rate=30))
+    yield
+    loop_task.cancel()
+
+app = FastAPI(lifespan=lifespan)
 router = APIRouter()
 
-# 1. Static Assets Router Mount Directory
-# Maps physical resource request routing paths to your static folder workspace
 app.mount("/static", StaticFiles(directory="static"), name="static")
-
 templates = Jinja2Templates(directory="templates")
 
-# 2. Dynamic Web Page Asset Index Router Route Path
 @router.get("/", response_class=HTMLResponse)
 async def get_game(request: Request):
     response = templates.TemplateResponse(request, "game_1.html")
-    
-    # Force the local web browser to completely drop historical JavaScript asset caches
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
-    
     return response
 
-# 3. Secure Live Engine Handshake WebSocket Endpoint Routing Block
-@app.websocket("/ws")
+@router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    # Register the raw network socket endpoint connection into your GameServer manager instance
-    await game_server.connect(websocket)
-    
+    await on_connect(server_registry, websocket)
     try:
-        # Keep the pipeline loop alive forever listening for inbound messages from mainClient.js
         while True:
-            # Await inbound data packet strings sent across the socket pipeline matrix channels
             data = await websocket.receive_text()
-            
-            # Feed the inbound packet data string straight down to your server handler routine logic
-            await game_server.handle_message(websocket, data)
-            
+            await on_message(server_registry, websocket, data)
     except WebSocketDisconnect:
-        # Handle player drop occurrences cleanly by invoking your cleanup handler
-        game_server.disconnect(websocket)
-        
+        on_disconnect(server_registry, websocket)
     except Exception as e:
-        print(f"⚠️ Unexpected Network Engine Socket Exception Encountered: {e}")
-        game_server.disconnect(websocket)
+        print(f"⚠️ Unexpected WebSocket Error: {e}")
+        on_disconnect(server_registry, websocket)
 
-# Append all router structures directly to your primary FastAPI core engine app instance space
 app.include_router(router)
-
-
-
-
-
-
 
 
 
