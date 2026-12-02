@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Game 1</title>
-    <!-- Include Supabase script bundle so game engine front-end can process signouts cleanly -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://jsdelivr.net"></script>
     <style>
         body { margin: 0; background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; }
         header { background: #1e1e1e; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #333; }
@@ -15,7 +14,7 @@
         .btn-home { background: #444; color: white; margin-right: 10px; }
         .btn-logout { background: #ff3333; color: white; }
         .game-zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        canvas { border: 2px solid #333; background: #f8fc04; }
+        canvas { border: 2px solid #333; background: #2f5845; }
         #status { margin-top: 10px; color: #00ffcc; font-size: 14px; }
     </style>
 </head>
@@ -25,9 +24,7 @@
         <div class="nav-brand">Project: game_1</div>
         <div>
             <span class="user-badge" id="game-user-email">Verifying Session Token...</span>
-            <a href="#" id="return-home-btn" class="btn btn-home">← Return Home Hub</a>
-            <!-- <a href="/" id="return-home-btn" class="btn btn-home">← Return Home Hub</a> -->
-            <!-- <a href="https://landing-page-xlpu.onrender.com" id="return-home-btn" class="btn btn-home">← Return Home Hub</a> -->
+            <a href="https://onrender.com" id="return-home-btn" class="btn btn-home">← Return Home Hub</a>
             <button class="btn btn-logout" id="game-logout-btn">Log Out</button>
         </div>
     </header>
@@ -37,103 +34,86 @@
         <div id="status">Network Engine Status: Connecting Socket Interface Pipeline...</div>
     </div>
 
-
-    <!-- 1. Inline Master Auth Synchronizer Script -->
+    <!-- 1. Website Auth & Header Controls -->
     <script>
-        console.log("🛠️ Master Inline Auth Synchronizer Script Active on Port 8000");
-
-        const REAL_SUPABASE_URL = "https://oztxnrrhbrgzzibfolmc.supabase.co";
+        const REAL_SUPABASE_URL = "https://supabase.co";
         const REAL_SUPABASE_ANON_KEY = "sb_publishable_umgeh3s19yYT7neVpzxoKw_JQ665XFh";
-        
+        const HOME_URL = (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+            ? "http://127.0.0.1:8080"
+            : "https://onrender.com";
+
+        document.getElementById('return-home-btn').href = HOME_URL;
+
         window.supabaseClient = window.supabase.createClient(REAL_SUPABASE_URL, REAL_SUPABASE_ANON_KEY, {
-            auth: {
-                persistSession: true,
-                autoRefreshToken: true,
-                detectSessionInUrl: false
-            }
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
         });
 
-        async function verifyAndGetRawUser() {
+        // Wire website logout button
+        document.getElementById('game-logout-btn').addEventListener('click', async (e) => {
+            e.preventDefault();
+            document.getElementById('game-user-email').innerText = "Signing out...";
             try {
-                let accessToken = null;
-                let refreshToken = null;
+                await window.supabaseClient.auth.signOut();
+            } catch (err) {
+                console.warn("Signout cleanup warning:", err);
+            }
+            localStorage.clear();
+            sessionStorage.clear();
+            window.location.replace(HOME_URL + "?action=logout");
+        });
 
-                // 1. Native Browser Hash Fragment Parser (#token=...&refresh_token=...)
-                if (window.location.hash) {
-                    const hashString = window.location.hash.substring(1);
-                    const hashParams = new URLSearchParams(hashString);
-                    accessToken = hashParams.get('token') || hashParams.get('access_token');
-                    refreshToken = hashParams.get('refresh_token');
-                }
-
-                // 2. Fallback Matcher: Check standard query parameter formats (?token=...)
-                if (!accessToken) {
-                    const urlParams = new URLSearchParams(window.location.search);
-                    accessToken = urlParams.get('token') || urlParams.get('access_token');
-                    refreshToken = urlParams.get('refresh_token');
-                }
+        async function verifyWebsiteSession() {
+            const emailBadge = document.getElementById('game-user-email');
+            try {
+                const hashParams = new URLSearchParams(window.location.hash.substring(1));
+                const urlParams = new URLSearchParams(window.location.search);
+                const accessToken = hashParams.get('token') || hashParams.get('access_token') || urlParams.get('token') || urlParams.get('access_token');
+                const refreshToken = hashParams.get('refresh_token') || urlParams.get('refresh_token');
 
                 if (accessToken) {
-                    console.log("[DEBUG] Clean token string found! Hydrating session layer manually...");
-                    
-                    // Core Fix: Provide a fallback structural string if refresh_token is missing.
-                    // This prevents the Supabase library from throwing "Auth session missing!".
-                    const { data, error } = await window.supabaseClient.auth.setSession({
+                    await window.supabaseClient.auth.setSession({
                         access_token: accessToken,
                         refresh_token: refreshToken || "placeholder_local_refresh_token_string"
                     });
-                    
-                    if (error) {
-                        console.error("Session hydration rejected:", error.message);
-                    } else {
-                        console.log("[DEBUG] Supabase session verified successfully.");
-                    }
-                    
-                    // Clear out the query parameters safely from the address bar for security polish
                     window.history.replaceState(null, null, window.location.origin + window.location.pathname);
                 }
 
-                // Verify and extract the authentic user profile details
-                // Verify and extract the authentic user profile details
-                const { data: { user }, error: userError } = await window.supabaseClient.auth.getUser();
-                if (user && !userError) {
-                    const { data: { session } } = await window.supabaseClient.auth.getSession();
-                    window.AUTH_TOKEN = session?.access_token || accessToken;
-                    return user;
+                const { data: { user }, error } = await window.supabaseClient.auth.getUser();
+                if (!user || error) {
+                    emailBadge.innerText = "Auth Error: Session Unverified";
+                    emailBadge.style.color = "#ff3333";
+                    alert("Session Expired or Untrusted. Returning to Landing Page.");
+                    window.location.href = HOME_URL;
+                    return null;
                 }
-                return null;
 
-
+                emailBadge.innerText = user.email;
+                return user;
             } catch (err) {
-                console.error("HTML Master Auth Sync Error:", err);
+                console.error("Auth Sync Error:", err);
                 return null;
             }
         }
 
-        window.AUTH_SYNC_PROMISE = verifyAndGetRawUser();
+        window.AUTH_SYNC_PROMISE = verifyWebsiteSession();
     </script>
 
-    <!-- 2. Main Game Module Launcher -->
+    <!-- 2. Crossover Bridge -> Pure Game Engine Boot -->
     <script type="module">
-        // Bump cache-buster string to version 11 to override browser local history storage
-        import { initGame } from '/static/js/app/mainClient.js?v=12';
+        import { buildGameAuthPayload } from '/static/js/app/authShellClient.js?v=14';
+        import { bootGameEngine } from '/static/js/app/mainClient.js?v=14';
 
-        window.AUTH_SYNC_PROMISE.then((verifiedUser) => {
-            if (verifiedUser) {
-                console.log("[DEBUG] Passing verified user parameters down to game layout engine modules.");
-                initGame(verifiedUser);
-            } else {
-                console.error("❌ CRITICAL: Authentication check returned NULL. Page session is unauthenticated.");
-                document.getElementById('game-user-email').innerText = "Auth Error: Session Unverified";
-                document.getElementById('game-user-email').style.color = "#ff3333";
-            }
+        window.AUTH_SYNC_PROMISE.then(async (verifiedUser) => {
+            if (!verifiedUser) return;
+
+            const authPayload = await buildGameAuthPayload(verifiedUser);
+            const canvas = document.getElementById('gameCanvas');
+            bootGameEngine(canvas, authPayload);
         });
     </script>
 
 </body>
 </html>
-
-
 
 
 
