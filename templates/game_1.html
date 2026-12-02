@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Game 1</title>
-    <script src="https://jsdelivr.net"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         body { margin: 0; background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; }
         header { background: #1e1e1e; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #333; }
@@ -14,7 +14,7 @@
         .btn-home { background: #444; color: white; margin-right: 10px; }
         .btn-logout { background: #ff3333; color: white; }
         .game-zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        canvas { border: 2px solid #333; background: #2f5845; }
+        canvas { border: 2px solid #333; background: #d43e96; }
         #status { margin-top: 10px; color: #00ffcc; font-size: 14px; }
     </style>
 </head>
@@ -36,11 +36,11 @@
 
     <!-- 1. Website Auth & Header Controls -->
     <script>
-        const REAL_SUPABASE_URL = "https://supabase.co";
+        const REAL_SUPABASE_URL = "https://oztxnrrhbrgzzibfolmc.supabase.co";
         const REAL_SUPABASE_ANON_KEY = "sb_publishable_umgeh3s19yYT7neVpzxoKw_JQ665XFh";
         const HOME_URL = (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
             ? "http://127.0.0.1:8080"
-            : "https://onrender.com";
+            : "https://landing-page-xlpu.onrender.com";
 
         document.getElementById('return-home-btn').href = HOME_URL;
 
