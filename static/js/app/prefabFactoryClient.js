@@ -1,14 +1,8 @@
 import * as THREE from 'three';
 
-// Composable Hierarchy: Base Race -> Body Variant overrides
 export const RACE_PROFILES = {
     humanoid: {
-        baseHeight: 1.80,
-        shoulderW: 0.44,
-        hipW: 0.34,
-        torsoD: 0.22,
-        headScale: 1.0,
-        limbThick: 1.0,
+        baseHeight: 1.80, shoulderW: 0.44, hipW: 0.34, torsoD: 0.22, headScale: 1.0, limbThick: 1.0,
         variants: {
             adult_male:   { scale: 1.00, shoulderMult: 1.08, hipMult: 0.95 },
             adult_female: { scale: 0.94, shoulderMult: 0.88, hipMult: 1.08 },
@@ -30,11 +24,6 @@ export function resolveArchetypeSpec(race = 'humanoid', bodyType = 'adult_male')
     };
 }
 
-/**
- * Generates an unclothed 1:1 metric character rig from hierarchical archetype data.
- * Exposes equipment sockets (headSocket, chestSocket, pelvisSocket, leftHandSocket, rightHandSocket)
- * for attaching Morrowind-style modular armor/clothing prefabs or GLTF meshes later.
- */
 export function createCharacterPrefab(race = 'humanoid', bodyType = 'adult_male', skinTone = '#d8a48f') {
     const spec = resolveArchetypeSpec(race, bodyType);
     const root = new THREE.Group();
@@ -46,12 +35,8 @@ export function createCharacterPrefab(race = 'humanoid', bodyType = 'adult_male'
     const headSize = 0.25 * spec.headScale;
     const armH = spec.height * 0.34;
 
-    // 1. Pelvis & Legs
     const pelvis = new THREE.Mesh(new THREE.BoxGeometry(spec.hipW, torsoH * 0.35, spec.torsoD), skinMat);
     pelvis.position.y = legH + torsoH * 0.17;
-    const pelvisSocket = new THREE.Group();
-    pelvisSocket.name = 'pelvisSocket';
-    pelvis.add(pelvisSocket);
     root.add(pelvis);
 
     const legW = 0.14 * spec.limbThick;
@@ -62,27 +47,17 @@ export function createCharacterPrefab(race = 'humanoid', bodyType = 'adult_male'
     rightLeg.position.set(spec.hipW * 0.28, legH * 0.5, 0);
     root.add(leftLeg, rightLeg);
 
-    // 2. Upper Torso + Chest Armor Socket
     const chest = new THREE.Mesh(new THREE.BoxGeometry(spec.shoulderW, torsoH * 0.65, spec.torsoD * 1.05), skinMat);
     chest.position.y = legH + torsoH * 0.67;
-    const chestSocket = new THREE.Group();
-    chestSocket.name = 'chestSocket';
-    chest.add(chestSocket);
     root.add(chest);
 
-    // 3. Head + Facial Orientation (-Z North) + Helmet Socket
     const head = new THREE.Mesh(new THREE.BoxGeometry(headSize, headSize * 1.08, headSize), skinMat);
     head.position.y = legH + torsoH + headSize * 0.62;
     const brow = new THREE.Mesh(new THREE.BoxGeometry(headSize * 0.72, headSize * 0.16, 0.03), eyeMat);
     brow.position.set(0, headSize * 0.12, -headSize * 0.5);
     head.add(brow);
-
-    const headSocket = new THREE.Group();
-    headSocket.name = 'headSocket';
-    head.add(headSocket);
     root.add(head);
 
-    // 4. Arms + Hand Sockets
     const armW = 0.11 * spec.limbThick;
     const armGeom = new THREE.BoxGeometry(armW, armH, armW);
     const shoulderX = spec.shoulderW * 0.5 + armW * 0.6;
@@ -90,25 +65,55 @@ export function createCharacterPrefab(race = 'humanoid', bodyType = 'adult_male'
 
     const leftArm = new THREE.Mesh(armGeom, skinMat);
     leftArm.position.set(-shoulderX, shoulderY, 0);
-    const leftHandSocket = new THREE.Group();
-    leftHandSocket.name = 'leftHandSocket';
-    leftHandSocket.position.set(0, -armH * 0.48, -0.04);
-    leftArm.add(leftHandSocket);
-
     const rightArm = new THREE.Mesh(armGeom, skinMat);
     rightArm.position.set(shoulderX, shoulderY, 0);
+
     const rightHandSocket = new THREE.Group();
     rightHandSocket.name = 'rightHandSocket';
-    rightHandSocket.position.set(0, -armH * 0.48, -0.04);
+    rightHandSocket.position.set(0, -armH * 0.45, -0.05);
     rightArm.add(rightHandSocket);
 
     root.add(leftArm, rightArm);
-
-    root.userData.rig = { leftLeg, rightLeg, leftArm, rightArm, head };
+    root.userData.rig = { leftLeg, rightLeg, leftArm, rightArm, head, rightHandSocket };
     return root;
 }
 
-export function animateCharacterPrefab(meshGroup, speed, timeSec) {
+/**
+ * Procedural 1:1 metric Crossbow (~0.85m long, 0.75m prod span), oriented along -Z North.
+ */
+export function createCrossbowPrefab() {
+    const group = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4528, flatShading: true, roughness: 0.8 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x5c6470, flatShading: true, metalness: 0.6, roughness: 0.4 });
+    const stringMat = new THREE.LineBasicMaterial({ color: 0xe6dcc8 });
+
+    // Wooden stock & flight groove (-Z forward)
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.10, 0.82), woodMat);
+    stock.position.set(0, 0.05, -0.15);
+    group.add(stock);
+
+    // Steel prod (curved bow arms at front -Z)
+    const leftLimb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.04), steelMat);
+    leftLimb.position.set(-0.19, 0.08, -0.52);
+    leftLimb.rotation.y = 0.22;
+
+    const rightLimb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.04), steelMat);
+    rightLimb.position.set(0.19, 0.08, -0.52);
+    rightLimb.rotation.y = -0.22;
+    group.add(leftLimb, rightLimb);
+
+    // Drawn bowstring
+    const stringGeom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-0.37, 0.08, -0.48),
+        new THREE.Vector3(0, 0.08, -0.12),
+        new THREE.Vector3(0.37, 0.08, -0.48)
+    ]);
+    group.add(new THREE.Line(stringGeom, stringMat));
+
+    return group;
+}
+
+export function animateCharacterPrefab(meshGroup, speed, timeSec, hasWeapon = false) {
     const rig = meshGroup.userData.rig;
     if (!rig) return;
 
@@ -118,11 +123,11 @@ export function animateCharacterPrefab(meshGroup, speed, timeSec) {
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
         rig.leftArm.rotation.x = -swing * 0.7;
-        rig.rightArm.rotation.x = swing * 0.7;
+        rig.rightArm.rotation.x = hasWeapon ? 1.15 : swing * 0.7;
     } else {
         rig.leftLeg.rotation.x *= 0.85;
         rig.rightLeg.rotation.x *= 0.85;
         rig.leftArm.rotation.x *= 0.85;
-        rig.rightArm.rotation.x *= 0.85;
+        rig.rightArm.rotation.x = hasWeapon ? 1.15 : rig.rightArm.rotation.x * 0.85;
     }
 }

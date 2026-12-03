@@ -1,8 +1,9 @@
+// static/js/app/worldClient.js (Camera-Centered Chunk Streaming)
 import * as THREE from 'three';
 import { DEBUG_CONFIG } from './debugClient.js';
 
 export const CHUNK_SIZE = 32;
-export const VIEW_RADIUS = 2; // 5x5 active chunks (max 64m–80m render distance)
+export const VIEW_RADIUS = 2;
 const CHUNK_SEGMENTS = 16;
 
 const loadedChunks = new Map();
@@ -35,23 +36,17 @@ export function initWorldScene(scene) {
 }
 
 function makeAxisLine(x1, y1, z1, x2, y2, z2, colorHex) {
-    const geom = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(x1, y1, z1),
-        new THREE.Vector3(x2, y2, z2)
-    ]);
+    const geom = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)]);
     return new THREE.Line(geom, new THREE.LineBasicMaterial({ color: colorHex }));
 }
 
-export function updateWorldChunks(scene, registry) {
+export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
 
-    const lid = registry.localId;
-    const px = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
-    const pz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
+    // Camera is the center actor for world streaming
+    const centerCx = Math.floor(camera.position.x / CHUNK_SIZE);
+    const centerCz = Math.floor(camera.position.z / CHUNK_SIZE);
     const layer = registry.activeLayer;
-
-    const centerCx = Math.floor(px / CHUNK_SIZE);
-    const centerCz = Math.floor(pz / CHUNK_SIZE);
     const needed = new Set();
 
     for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
@@ -100,14 +95,11 @@ function buildTerrainChunk(seed, cx, cz, layer) {
     geom.computeVertexNormals();
 
     const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
-        color: layer === 0 ? 0x3b5238 : 0x383b42,
-        flatShading: true,
-        roughness: 0.9
+        color: layer === 0 ? 0x3b5238 : 0x383b42, flatShading: true, roughness: 0.9
     }));
     mesh.position.set(worldOffsetX, 0, worldOffsetZ);
     group.add(mesh);
 
-    // Debug group: Triangle wireframe + bright 32m chunk perimeter border
     const debugGroup = new THREE.Group();
     debugGroup.name = 'debugChunkVisuals';
     debugGroup.visible = DEBUG_CONFIG.enabled;
@@ -118,7 +110,6 @@ function buildTerrainChunk(seed, cx, cz, layer) {
     wire.position.set(worldOffsetX, 0.02, worldOffsetZ);
     debugGroup.add(wire);
 
-    // Terrain-hugging 32m chunk perimeter border
     const borderPts = [];
     const step = CHUNK_SIZE / CHUNK_SEGMENTS;
     for (let i = 0; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ, layer) + 0.08, startZ));
@@ -126,11 +117,10 @@ function buildTerrainChunk(seed, cx, cz, layer) {
     for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ + CHUNK_SIZE, layer) + 0.08, startZ + CHUNK_SIZE));
     for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX, getTerrainHeight(seed, startX, startZ + i * step, layer) + 0.08, startZ + i * step));
 
-    const borderLine = new THREE.Line(
+    debugGroup.add(new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(borderPts),
-        new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.55 })
-    );
-    debugGroup.add(borderLine);
+        new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.6 })
+    ));
 
     group.add(debugGroup);
     return group;

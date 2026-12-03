@@ -1,10 +1,11 @@
 // static/js/app/gameClient.js
 import * as THREE from 'three';
-import { sendInputIfChanged } from './networkClient.js';
+import { sendNetworkActions } from './networkClient.js';
 import { pollControllerSystem } from './controllerClient.js';
 import { initWorldScene, updateWorldChunks } from './worldClient.js';
 import { createCamera, updateCameraSystem } from './cameraClient.js';
-import { createRenderer, resizeViewport, syncAndRenderEntities } from './renderClient.js';
+import { createRenderer, resizeViewport, entityMeshes, syncAndRenderEntities } from './renderClient.js';
+import { updateAimRaycast, getCameraAimRay } from './raycastClient.js';
 import { renderDebugOverlay } from './debugClient.js';
 
 export function startClientLoop(viewportWrap, gameCanvas, debugCanvas, registry) {
@@ -23,10 +24,13 @@ export function startClientLoop(viewportWrap, gameCanvas, debugCanvas, registry)
 
         resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, camera);
         pollControllerSystem(registry, dt);
-        sendInputIfChanged(registry);
-        updateWorldChunks(scene, registry);
+        updateWorldChunks(scene, camera, registry);
         updateCameraSystem(camera, registry);
         syncAndRenderEntities(renderer, scene, camera, registry, now / 1000);
+        updateAimRaycast(camera, entityMeshes, registry);
+
+        const aimRay = registry.input.events.fireTrigger ? getCameraAimRay(camera) : null;
+        sendNetworkActions(registry, aimRay);
         renderDebugOverlay(debugCtx, debugCanvas, camera, registry);
 
         requestAnimationFrame(frame);

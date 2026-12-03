@@ -10,31 +10,38 @@ export function createRegistry() {
         pingMs: 0,
         fps: 0,
         activeLayer: 0,
-        // Mirrored 3D component stores
+        // Unified Entity Component Stores
+        kind: {},
         posX: {}, posY: {}, posZ: {},
         velX: {}, velZ: {},
         yaw: {}, layer: {}, online: {},
         race: {}, bodyType: {}, skinTone: {},
-        // Unified device-agnostic input & camera state
+        heldItem: {}, inventory: {},
+        itemType: {}, itemState: {}, ownerId: {},
+        // Aim & Shot telemetry
+        aimTarget: null,
+        lastShot: null,
+        shotTracers: [],
+        // Input & Camera
         input: createInputState(),
         cameraYaw: 0,
-        cameraPitch: 0.45,
-        cameraDist: 9.0,
-        lastSentPacket: "",
-        debugQueue: []
+        cameraPitch: 0.35,
+        cameraDist: 7.5,
+        lastSentPacket: ""
     };
 }
 
 export function applyServerSnapshot(registry, serverEntities) {
     const activeIds = new Set(Object.keys(serverEntities));
+    const stores = ['kind', 'posX', 'posY', 'posZ', 'velX', 'velZ', 'yaw', 'layer', 'online', 'race', 'bodyType', 'skinTone', 'heldItem', 'inventory', 'itemType', 'itemState', 'ownerId'];
+
     for (const id of Object.keys(registry.posX)) {
         if (!activeIds.has(id)) {
-            for (const store of ['posX', 'posY', 'posZ', 'velX', 'velZ', 'yaw', 'layer', 'online', 'race', 'bodyType', 'skinTone']) {
-                delete registry[store][id];
-            }
+            for (const s of stores) delete registry[s][id];
         }
     }
     for (const [id, ent] of Object.entries(serverEntities)) {
+        registry.kind[id] = ent.k;
         registry.posX[id] = ent.x;
         registry.posY[id] = ent.y;
         registry.posZ[id] = ent.z;
@@ -46,5 +53,10 @@ export function applyServerSnapshot(registry, serverEntities) {
         registry.race[id] = ent.race;
         registry.bodyType[id] = ent.body;
         registry.skinTone[id] = ent.skin;
+        registry.heldItem[id] = ent.held ?? null;
+        registry.inventory[id] = ent.inv ?? [];
+        registry.itemType[id] = ent.itype;
+        registry.itemState[id] = ent.istate;
+        registry.ownerId[id] = ent.owner ?? null;
     }
 }

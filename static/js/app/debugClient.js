@@ -1,5 +1,6 @@
+// static/js/app/debugClient.js (Crosshair, Aim ID, Shot Hit/Miss Telemetry & 3D Bolt Tracers)
 import * as THREE from 'three';
-import { CHUNK_SIZE } from './worldClient.js';
+import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
 
 export const DEBUG_CONFIG = {
     enabled: true,
@@ -19,7 +20,7 @@ export function initDebugControls() {
 
 function projectToScreen(x, y, z, camera, canvas) {
     projVec.set(x, y, z).project(camera);
-    if (projVec.z > 1) return null; // Behind camera
+    if (projVec.z > 1) return null;
     return {
         x: (projVec.x * 0.5 + 0.5) * canvas.width,
         y: (-projVec.y * 0.5 + 0.5) * canvas.height
@@ -28,74 +29,82 @@ function projectToScreen(x, y, z, camera, canvas) {
 
 export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
     debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
-    if (!DEBUG_CONFIG.enabled) {
-        registry.debugQueue.length = 0;
-        return;
-    }
+
+    // Always draw subtle center aim reticle so player can aim even when F3 HUD is hidden
+    const cxMid = debugCanvas.width * 0.5;
+    const cyMid = debugCanvas.height * 0.5;
+    debugCtx.strokeStyle = registry.aimTarget ? '#ffd166' : 'rgba(255,255,255,0.45)';
+    debugCtx.lineWidth = 1.5;
+    debugCtx.beginPath();
+    debugCtx.arc(cxMid, cyMid, 4, 0, Math.PI * 2);
+    debugCtx.stroke();
+
+    if (!DEBUG_CONFIG.enabled) return;
 
     debugCtx.save();
-
-    // 1. Project 3D Compass Labels (+X East, +Y Up, -Z North)
-    const compassPoints = [
-        { pos: [10.5, 0.4, 0], label: '+X EAST', color: '#ff4d6d' },
-        { pos: [0, 10.5, 0], label: '+Y UP (10m)', color: '#80ed99' },
-        { pos: [0, 0.4, -10.5], label: '-Z NORTH', color: '#00ffcc' }
-    ];
     debugCtx.font = '11px monospace';
-    for (const pt of compassPoints) {
-        const scr = projectToScreen(pt.pos[0], pt.pos[1], pt.pos[2], camera, debugCanvas);
-        if (scr) {
-            debugCtx.fillStyle = pt.color;
-            debugCtx.fillText(pt.label, scr.x, scr.y);
-        }
+
+    // 1. Aim Raycast Target ID readout right beside reticle
+    if (registry.aimTarget) {
+        const t = registry.aimTarget;
+        const label = t.itemType ? `ITEM #${t.id}: ${t.itemType} (${t.dist.toFixed(1)}m) [Tap E: Stow | Hold E: Equip]` : `ENTITY #${t.id} (${t.dist.toFixed(1)}m)`;
+        debugCtx.fillStyle = '#ffd166';
+        debugCtx.fillText(label, cxMid + 12, cyMid + 4);
     }
 
-    // 2. Project entity tags & heading arrows
-    for (const id of Object.keys(registry.posX)) {
-        const x = registry.posX[id];
-        const y = registry.posY[id];
-        const z = registry.posZ[id];
-        const yaw = registry.yaw[id] || 0;
-
-        const headScr = projectToScreen(x, y + 2.05, z, camera, debugCanvas);
-        if (headScr) {
-            const stateTag = registry.online[id] === false ? ' [OFFLINE]' : '';
-            debugCtx.fillStyle = '#ffffff';
-            debugCtx.fillText(`#${id}${stateTag} (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`, headScr.x - 35, headScr.y);
-        }
-
-        // Heading arrow 1.5m forward
-        const baseScr = projectToScreen(x, y + 0.15, z, camera, debugCanvas);
-        const tipScr = projectToScreen(x - Math.sin(yaw) * 1.6, y + 0.15, z - Math.cos(yaw) * 1.6, camera, debugCanvas);
-        if (baseScr && tipScr) {
-            debugCtx.strokeStyle = '#ffd166';
+    // 2. Shot Bolt Tracers (1.5s lifetime)
+    const now = performance.now();
+    registry.shotTracers = registry.shotTracers.filter(tr => tr.expires > now);
+    for (const tr of registry.shotTracers) {
+        const s = projectToScreen(tr.start[0], tr.start[1], tr.start[2], camera, debugCanvas);
+        const e = projectToScreen(tr.end[0], tr.end[1], tr.end[2], camera, debugCanvas);
+        if (s && e) {
+            debugCtx.strokeStyle = tr.hit ? '#ff4d6d' : '#00ffcc';
             debugCtx.lineWidth = 2;
             debugCtx.beginPath();
-            debugCtx.moveTo(baseScr.x, baseScr.y);
-            debugCtx.lineTo(tipScr.x, tipScr.y);
+            debugCtx.moveTo(s.x, s.y);
+            debugCtx.lineTo(e.x, e.y);
             debugCtx.stroke();
         }
     }
 
-    // 3. Top-left 3D spatial & chunk telemetry HUD
+    // 3. Entity floating labels (indicating [CULLED] if outside camera chunk radius)
+    const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+    const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
+
+    for (const id of Object.keys(registry.posX)) {
+        if (registry.kind[id] === 'item' && registry.itemState[id] !== 'world') continue;
+        const x = registry.posX[id];
+        const y = registry.posY[id];
+        const z = registry.posZ[id];
+        const inRange = Math.abs(Math.floor(x / CHUNK_SIZE) - camCx) <= VIEW_RADIUS && Math.abs(Math.floor(z / CHUNK_SIZE) - camCz) <= VIEW_RADIUS;
+
+        const scr = projectToScreen(x, y + (registry.kind[id] === 'item' ? 0.45 : 2.0), z, camera, debugCanvas);
+        if (scr) {
+            const name = registry.kind[id] === 'item' ? registry.itemType[id] : `#${id}`;
+            debugCtx.fillStyle = inRange ? '#ffffff' : 'rgba(255,255,255,0.4)';
+            debugCtx.fillText(`${name}${inRange ? '' : ' [CULLED]'}`, scr.x - 24, scr.y);
+        }
+    }
+
+    // 4. Top-left telemetry HUD
     const lid = registry.localId;
-    const lx = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
-    const ly = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : 0;
-    const lz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
-    const cx = Math.floor(lx / CHUNK_SIZE);
-    const cz = Math.floor(lz / CHUNK_SIZE);
+    const heldId = lid ? registry.heldItem[lid] : null;
+    const invCount = lid && registry.inventory[lid] ? registry.inventory[lid].length : 0;
+    const shotInfo = registry.lastShot
+        ? (registry.lastShot.hitId ? `HIT #${registry.lastShot.hitId} @ ${registry.lastShot.dist}m` : `MISS (${registry.lastShot.dist}m)`)
+        : 'None';
 
     const lines = [
-        `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON] Seed: ${registry.seed}`,
-        `FPS: ${registry.fps} | Ping: ${registry.pingMs}ms | Entities: ${Object.keys(registry.posX).length}`,
-        `XYZ: ${lx.toFixed(1)}m, ${ly.toFixed(1)}m, ${lz.toFixed(1)}m (Layer ${registry.activeLayer})`,
-        `Chunk: [${cx}, ${cz}] | Yaw: ${(registry.cameraYaw * 57.2958).toFixed(0)}° (Drag Mouse to Orbit)`
+        `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
+        `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
+        `Last Shot: ${shotInfo}`,
+        `Controls: Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop | Click/R2=Fire`
     ];
 
-    debugCtx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    debugCtx.fillRect(8, 8, 330, lines.length * 16 + 8);
+    debugCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    debugCtx.fillRect(8, 8, 435, lines.length * 16 + 8);
     debugCtx.fillStyle = '#00ffcc';
-    debugCtx.font = '11px monospace';
     lines.forEach((line, i) => debugCtx.fillText(line, 14, 22 + i * 16));
 
     debugCtx.restore();

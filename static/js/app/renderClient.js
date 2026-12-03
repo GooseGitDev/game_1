@@ -1,9 +1,9 @@
-// static/js/app/renderClient.js
+// static/js/app/renderClient.js (Camera-Centered Culling + Socket Attachment for Equipped Items)
 import * as THREE from 'three';
-import { createCharacterPrefab, animateCharacterPrefab } from './prefabFactoryClient.js';
+import { createCharacterPrefab, createCrossbowPrefab, animateCharacterPrefab } from './prefabFactoryClient.js';
 import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
 
-const entityMeshes = new Map();
+export const entityMeshes = new Map();
 
 export function createRenderer(canvas) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -27,27 +27,47 @@ export function resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, 
 
 export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
     const activeIds = new Set(Object.keys(registry.posX));
-    const lid = registry.localId;
-    const localCx = lid && registry.posX[lid] !== undefined ? Math.floor(registry.posX[lid] / CHUNK_SIZE) : 0;
-    const localCz = lid && registry.posZ[lid] !== undefined ? Math.floor(registry.posZ[lid] / CHUNK_SIZE) : 0;
+    const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+    const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
 
     for (const [id, mesh] of entityMeshes.entries()) {
         if (!activeIds.has(id)) {
-            scene.remove(mesh);
+            if (mesh.parent) mesh.parent.remove(mesh);
             entityMeshes.delete(id);
         }
     }
 
     for (const id of activeIds) {
+        const kind = registry.kind[id];
         let mesh = entityMeshes.get(id);
         if (!mesh) {
-            mesh = createCharacterPrefab(
-                registry.race[id] || 'humanoid',
-                registry.bodyType[id] || 'adult_male',
-                registry.skinTone[id] || '#d8a48f'
-            );
+            mesh = kind === 'item'
+                ? createCrossbowPrefab()
+                : createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
             scene.add(mesh);
             entityMeshes.set(id, mesh);
+        }
+
+        // Handle item attachment states (world vs equipped in socket vs hidden in inventory)
+        if (kind === 'item') {
+            const istate = registry.itemState[id];
+            const ownerId = String(registry.ownerId[id]);
+            if (istate === 'equipped' && entityMeshes.has(ownerId)) {
+                const socket = entityMeshes.get(ownerId).userData.rig?.rightHandSocket;
+                if (socket && mesh.parent !== socket) {
+                    socket.add(mesh);
+                    mesh.position.set(0, -0.05, 0);
+                    mesh.rotation.set(-Math.PI / 2, 0, 0);
+                }
+                mesh.visible = entityMeshes.get(ownerId).visible;
+                continue;
+            } else if (istate === 'inventory') {
+                mesh.visible = false;
+                continue;
+            } else if (mesh.parent !== scene) {
+                scene.add(mesh);
+                mesh.rotation.set(0, 0, 0);
+            }
         }
 
         const ex = registry.posX[id];
@@ -55,10 +75,9 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         const entCx = Math.floor(ex / CHUNK_SIZE);
         const entCz = Math.floor(ez / CHUNK_SIZE);
 
-        // Cull entities outside active chunk radius or on a different world layer
         const inRange = (registry.layer[id] === registry.activeLayer) &&
-            (Math.abs(entCx - localCx) <= VIEW_RADIUS) &&
-            (Math.abs(entCz - localCz) <= VIEW_RADIUS);
+            (Math.abs(entCx - camCx) <= VIEW_RADIUS) &&
+            (Math.abs(entCz - camCz) <= VIEW_RADIUS);
 
         mesh.visible = inRange;
         if (!inRange) continue;
@@ -66,8 +85,10 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         mesh.position.set(ex, registry.posY[id], ez);
         mesh.rotation.y = registry.yaw[id] || 0;
 
-        const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
-        animateCharacterPrefab(mesh, speed, timeSec);
+        if (kind === 'character') {
+            const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
+            animateCharacterPrefab(mesh, speed, timeSec, registry.heldItem[id] !== null);
+        }
     }
 
     renderer.render(scene, camera);

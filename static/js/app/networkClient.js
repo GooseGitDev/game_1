@@ -1,4 +1,4 @@
-// static/js/app/networkClient.js
+// static/js/app/networkClient.js (Sends Interact, Drop, Fire & Logs Shot Results)
 import { applyServerSnapshot } from './ecsRegistryClient.js';
 
 let socket = null;
@@ -37,6 +37,9 @@ export function connectSocket(registry) {
             if (data.seed !== undefined) registry.seed = data.seed;
         } else if (data.type === "STATE") {
             applyServerSnapshot(registry, data.entities);
+        } else if (data.type === "SHOT") {
+            registry.lastShot = data;
+            registry.shotTracers.push({ start: data.start, end: data.end, hit: data.hitId !== null, expires: performance.now() + 1500 });
         } else if (data.type === "PONG") {
             registry.pingMs = Math.round(performance.now() - data.t);
         }
@@ -52,7 +55,7 @@ export function connectSocket(registry) {
     };
 }
 
-export function sendInputIfChanged(registry) {
+export function sendNetworkActions(registry, aimRay) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
     const packet = {
@@ -60,11 +63,27 @@ export function sendInputIfChanged(registry) {
         mx: Number(registry.input.moveX.toFixed(2)),
         mz: Number(registry.input.moveZ.toFixed(2)),
         yaw: Number(registry.cameraYaw.toFixed(3)),
+        pitch: Number(registry.cameraPitch.toFixed(3)),
         sprint: registry.input.sprint
     };
     const serialized = JSON.stringify(packet);
     if (serialized !== registry.lastSentPacket) {
         registry.lastSentPacket = serialized;
         socket.send(serialized);
+    }
+
+    const ev = registry.input.events;
+    if (ev.interactTap || ev.interactHold) {
+        socket.send(JSON.stringify({
+            type: "INTERACT",
+            mode: ev.interactHold ? "hold" : "tap",
+            targetId: registry.aimTarget?.id || null
+        }));
+    }
+    if (ev.dropHold) {
+        socket.send(JSON.stringify({ type: "DROP" }));
+    }
+    if (ev.fireTrigger && aimRay) {
+        socket.send(JSON.stringify({ type: "FIRE", origin: aimRay.origin, dir: aimRay.dir }));
     }
 }

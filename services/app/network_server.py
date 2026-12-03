@@ -1,7 +1,8 @@
-# services/app/network_server.py
 import json
+import math
 from fastapi import WebSocket
 from services.app.ecs_registry_server import spawn_or_link_player, disconnect_player
+from services.app.world_server import get_terrain_height
 
 async def on_connect(registry: dict, websocket: WebSocket):
     await websocket.accept()
@@ -30,21 +31,140 @@ async def on_message(registry: dict, websocket: WebSocket, raw_text: str):
             disconnect_player(registry, websocket)
             eid = spawn_or_link_player(registry, websocket, account_id)
             await websocket.send_json({"type": "WELCOME", "id": eid, "seed": registry["seed"]})
+
     elif msg_type == "INPUT" and eid in registry["inputs"]:
         inp = registry["inputs"][eid]
         inp["move_x"] = max(-1.0, min(1.0, float(packet.get("mx", 0.0))))
         inp["move_z"] = max(-1.0, min(1.0, float(packet.get("mz", 0.0))))
         inp["yaw"] = float(packet.get("yaw", inp["yaw"]))
+        inp["pitch"] = float(packet.get("pitch", 0.0))
         inp["sprint"] = bool(packet.get("sprint", False))
+
+    elif msg_type == "INTERACT":
+        handle_interact(registry, eid, packet.get("mode", "tap"), packet.get("targetId"))
+
+    elif msg_type == "DROP":
+        handle_drop(registry, eid)
+
+    elif msg_type == "FIRE":
+        await handle_fire(registry, eid, packet.get("origin"), packet.get("dir"))
+
     elif msg_type == "PING":
         await websocket.send_json({"type": "PONG", "t": packet.get("t", 0)})
+
+def handle_interact(registry: dict, eid: int, mode: str, target_id):
+    tid = int(target_id) if target_id is not None else None
+
+    # 1. Interacting with a world item within 3.5m reach
+    if tid in registry["kind"] and registry["kind"][tid] == "item" and registry["item_state"][tid] == "world":
+        dist = math.hypot(registry["pos_x"][tid] - registry["pos_x"][eid], registry["pos_z"][tid] - registry["pos_z"][eid])
+        if dist <= 3.5 and registry["layer"][tid] == registry["layer"][eid]:
+            registry["owner_id"][tid] = eid
+            if mode == "hold":
+                # Stow currently held item if any, then equip new item directly into hands
+                prev = registry["held_item"][eid]
+                if prev is not None:
+                    registry["item_state"][prev] = "inventory"
+                    registry["inventory"][eid].append(prev)
+                registry["held_item"][eid] = tid
+                registry["item_state"][tid] = "equipped"
+            else:
+                # Tap: put straight into inventory
+                registry["item_state"][tid] = "inventory"
+                registry["inventory"][eid].append(tid)
+            return
+
+    # 2. Hold with no world target: toggle equip/holster first inventory item
+    if mode == "hold":
+        held = registry["held_item"][eid]
+        if held is not None:
+            registry["item_state"][held] = "inventory"
+            registry["inventory"][eid].append(held)
+            registry["held_item"][eid] = None
+        elif registry["inventory"][eid]:
+            nxt = registry["inventory"][eid].pop(0)
+            registry["held_item"][eid] = nxt
+            registry["item_state"][nxt] = "equipped"
+
+def handle_drop(registry: dict, eid: int):
+    held = registry["held_item"][eid]
+    if held is None:
+        return
+    yaw = registry["yaw"][eid]
+    dx = registry["pos_x"][eid] - math.sin(yaw) * 1.1
+    dz = registry["pos_z"][eid] - math.cos(yaw) * 1.1
+    layer = registry["layer"][eid]
+
+    registry["held_item"][eid] = None
+    registry["owner_id"][held] = None
+    registry["item_state"][held] = "world"
+    registry["pos_x"][held] = round(dx, 2)
+    registry["pos_z"][held] = round(dz, 2)
+    registry["pos_y"][held] = get_terrain_height(registry["seed"], dx, dz, layer)
+    registry["yaw"][held] = round(yaw, 2)
+    registry["layer"][held] = layer
+
+async def handle_fire(registry: dict, eid: int, origin: list | None, direction: list | None):
+    held = registry["held_item"][eid]
+    if held is None or registry["item_type"].get(held) != "crossbow":
+        return
+
+    yaw = registry["yaw"][eid]
+    ox, oy, oz = (origin if origin and len(origin) == 3 else [
+        registry["pos_x"][eid], registry["pos_y"][eid] + 1.45, registry["pos_z"][eid]
+    ])
+    dx, dy, dz = (direction if direction and len(direction) == 3 else [-math.sin(yaw), 0.0, -math.cos(yaw)])
+    dlen = math.hypot(dx, dy, dz) or 1.0
+    dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
+
+    max_range = 60.0
+    best_t = max_range
+    hit_id = None
+
+    # Authoritative 3D Ray-vs-Sphere/Cylinder check against all other entities
+    for tid, kind in registry["kind"].items():
+        if tid == eid or registry["layer"][tid] != registry["layer"][eid]:
+            continue
+        if kind == "item" and registry["item_state"][tid] != "world":
+            continue
+
+        cx = registry["pos_x"][tid]
+        cy = registry["pos_y"][tid] + (0.9 if kind == "character" else 0.2)
+        cz = registry["pos_z"][tid]
+        radius = 0.55 if kind == "character" else 0.4
+
+        vx, vy, vz = cx - ox, cy - oy, cz - oz
+        proj = vx * dx + vy * dy + vz * dz
+        if proj < 0 or proj > best_t:
+            continue
+        dist_sq = (vx * vx + vy * vy + vz * vz) - proj * proj
+        if dist_sq <= radius * radius:
+            best_t = proj
+            hit_id = tid
+
+    end_pt = [round(ox + dx * best_t, 2), round(oy + dy * best_t, 2), round(oz + dz * best_t, 2)]
+    shot_msg = json.dumps({
+        "type": "SHOT",
+        "shooterId": eid,
+        "hitId": hit_id,
+        "dist": round(best_t, 1),
+        "start": [round(ox, 2), round(oy, 2), round(oz, 2)],
+        "end": end_pt
+    })
+    for ws in list(registry["ws_to_id"].keys()):
+        try:
+            await ws.send_text(shot_msg)
+        except Exception:
+            pass
 
 async def broadcast_state(registry: dict):
     if not registry["id_to_ws"]:
         return
 
-    entities = {
-        str(eid): {
+    entities = {}
+    for eid, kind in registry["kind"].items():
+        ent = {
+            "k": kind,
             "x": round(registry["pos_x"][eid], 2),
             "y": round(registry["pos_y"][eid], 2),
             "z": round(registry["pos_z"][eid], 2),
@@ -53,12 +173,19 @@ async def broadcast_state(registry: dict):
             "yaw": round(registry["yaw"][eid], 3),
             "l": registry["layer"][eid],
             "on": registry["connected"][eid],
-            "race": registry["race"][eid],
-            "body": registry["body_type"][eid],
-            "skin": registry["skin_tone"][eid],
         }
-        for eid in registry["pos_x"]
-    }
+        if kind == "character":
+            ent["race"] = registry["race"][eid]
+            ent["body"] = registry["body_type"][eid]
+            ent["skin"] = registry["skin_tone"][eid]
+            ent["held"] = registry["held_item"][eid]
+            ent["inv"] = registry["inventory"][eid]
+        elif kind == "item":
+            ent["itype"] = registry["item_type"][eid]
+            ent["istate"] = registry["item_state"][eid]
+            ent["owner"] = registry["owner_id"][eid]
+        entities[str(eid)] = ent
+
     payload = json.dumps({"type": "STATE", "entities": entities})
     for ws in list(registry["ws_to_id"].keys()):
         try:

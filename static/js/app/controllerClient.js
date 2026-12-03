@@ -1,3 +1,4 @@
+// static/js/app/controllerClient.js (DayZ Tap/Hold Interact, Hold Drop & Fire Triggers)
 import { initVirtualPad, syncVirtualPadVisuals } from './virtualPadClient.js';
 
 const KEY_BINDINGS = {
@@ -21,14 +22,13 @@ const KEY_BINDINGS = {
 
 export function createInputState() {
     return {
-        moveX: 0,
-        moveZ: 0,
-        sprint: false,
+        moveX: 0, moveZ: 0, sprint: false,
         buttons: {},
-        keyState: {},
-        touchLeftStick: { x: 0, y: 0 },
-        touchRightStick: { x: 0, y: 0 },
-        touchButtons: {}
+        events: { interactTap: false, interactHold: false, dropHold: false, fireTrigger: false },
+        _holdTimers: { triangle: 0, square: 0, firePrev: false },
+        _holdFired: { triangle: false, square: false },
+        keyState: {}, mouseButtons: {},
+        touchLeftStick: { x: 0, y: 0 }, touchRightStick: { x: 0, y: 0 }, touchButtons: {}
     };
 }
 
@@ -47,12 +47,18 @@ export function initControllerSystem(viewportWrap, gameCanvas, registry) {
     });
 
     let dragging = false;
-    gameCanvas.addEventListener('mousedown', () => { dragging = true; });
-    window.addEventListener('mouseup', () => { dragging = false; });
+    gameCanvas.addEventListener('mousedown', (e) => {
+        if (e.button === 0) inp.mouseButtons.left = true;
+        dragging = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) inp.mouseButtons.left = false;
+        dragging = false;
+    });
     window.addEventListener('mousemove', (e) => {
         if (!dragging) return;
         registry.cameraYaw -= e.movementX * 0.006;
-        registry.cameraPitch = Math.max(0.1, Math.min(1.3, registry.cameraPitch + e.movementY * 0.006));
+        registry.cameraPitch = Math.max(0.05, Math.min(1.3, registry.cameraPitch + e.movementY * 0.006));
     });
     gameCanvas.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -73,14 +79,12 @@ export function pollControllerSystem(registry, dt) {
         gpMoveZ = Math.abs(gp.axes[1]) > deadzone ? -gp.axes[1] : 0;
         gpLookX = Math.abs(gp.axes[2]) > deadzone ? gp.axes[2] : 0;
         gpLookY = Math.abs(gp.axes[3]) > deadzone ? gp.axes[3] : 0;
-
         const map = ['cross', 'circle', 'square', 'triangle', 'l1', 'r1', 'l2', 'r2', 'select', 'start', 'l3', 'r3', 'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'];
         map.forEach((name, idx) => { if (gp.buttons[idx]?.pressed) gpBtns[name] = true; });
     }
 
     const keyX = (inp.keyState.right ? 1 : 0) - (inp.keyState.left ? 1 : 0);
     const keyZ = (inp.keyState.up ? 1 : 0) - (inp.keyState.down ? 1 : 0);
-
     inp.moveX = Math.max(-1, Math.min(1, keyX + gpMoveX + inp.touchLeftStick.x));
     inp.moveZ = Math.max(-1, Math.min(1, keyZ + gpMoveZ + inp.touchLeftStick.y));
 
@@ -88,7 +92,7 @@ export function pollControllerSystem(registry, dt) {
     const lookY = gpLookY + inp.touchRightStick.y;
     if (lookX !== 0 || lookY !== 0) {
         registry.cameraYaw -= lookX * 2.4 * dt;
-        registry.cameraPitch = Math.max(0.1, Math.min(1.3, registry.cameraPitch + lookY * 1.8 * dt));
+        registry.cameraPitch = Math.max(0.05, Math.min(1.3, registry.cameraPitch + lookY * 1.8 * dt));
     }
 
     const allNames = ['cross', 'circle', 'square', 'triangle', 'l1', 'l2', 'r1', 'r2', 'l3', 'r3', 'select', 'start', 'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'];
@@ -96,6 +100,38 @@ export function pollControllerSystem(registry, dt) {
         inp.buttons[name] = Boolean(inp.keyState[name] || gpBtns[name] || inp.touchButtons[name]);
     }
     inp.sprint = Boolean(inp.buttons.r1);
+
+    // DayZ-style Tap (<0.30s) vs Hold (>=0.30s) on Interact (E / Triangle) & Drop (F / Square)
+    inp.events.interactTap = false;
+    inp.events.interactHold = false;
+    inp.events.dropHold = false;
+
+    if (inp.buttons.triangle) {
+        inp._holdTimers.triangle += dt;
+        if (inp._holdTimers.triangle >= 0.30 && !inp._holdFired.triangle) {
+            inp.events.interactHold = true;
+            inp._holdFired.triangle = true;
+        }
+    } else if (inp._holdTimers.triangle > 0) {
+        if (!inp._holdFired.triangle) inp.events.interactTap = true;
+        inp._holdTimers.triangle = 0;
+        inp._holdFired.triangle = false;
+    }
+
+    if (inp.buttons.square) {
+        inp._holdTimers.square += dt;
+        if (inp._holdTimers.square >= 0.30 && !inp._holdFired.square) {
+            inp.events.dropHold = true;
+            inp._holdFired.square = true;
+        }
+    } else {
+        inp._holdTimers.square = 0;
+        inp._holdFired.square = false;
+    }
+
+    const fireNow = Boolean(inp.mouseButtons.left || inp.buttons.r2);
+    inp.events.fireTrigger = fireNow && !inp._holdFired.firePrev;
+    inp._holdFired.firePrev = fireNow;
 
     syncVirtualPadVisuals(inp.buttons);
 }
