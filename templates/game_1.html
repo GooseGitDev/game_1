@@ -14,19 +14,21 @@
 	}
 	</script>
     <style>
-        body { margin: 0; background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-        header { background: #1e1e1e; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #333; }
-        .nav-brand { font-size: 18px; font-weight: bold; color: #00ffcc; }
-        .user-badge { font-size: 14px; background: #2a2a2a; padding: 6px 12px; border-radius: 4px; color: #aaa; }
-        .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
-        .btn-home { background: #444; color: white; margin-right: 10px; }
+        body { margin: 0; background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+        header { background: #1e1e1e; padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; border-bottom: 2px solid #333; flex-shrink: 0; }
+        .nav-brand { font-size: 16px; font-weight: bold; color: #00ffcc; }
+        .user-badge { font-size: 12px; background: #2a2a2a; padding: 4px 10px; border-radius: 4px; color: #aaa; }
+        .btn { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 12px; }
+        .btn-home { background: #444; color: white; margin-right: 6px; }
         .btn-logout { background: #ff3333; color: white; }
-        .game-zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        .viewport-wrap { position: relative; width: 800px; height: 500px; border: 2px solid #333; background: #0b0e14; }
-        .viewport-wrap canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+        .game-zone { flex: 1; display: flex; flex-direction: column; width: 100%; min-height: 0; }
+        .viewport-wrap { position: relative; flex: 1; width: 100%; min-height: 0; background: #0b0e14; overflow: hidden; }
+        .viewport-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
         #debugCanvas { pointer-events: none; z-index: 10; }
-        #status { margin-top: 8px; color: #00ffcc; font-size: 13px; }
+        #virtualPadLayer { position: absolute; inset: 0; pointer-events: none; z-index: 20; user-select: none; touch-action: none; }
+        #status { padding: 4px 12px; background: #181818; color: #00ffcc; font-size: 12px; text-align: center; flex-shrink: 0; }
     </style>
+
 </head>
 <body>
     <header>
@@ -108,8 +110,8 @@
         window.AUTH_SYNC_PROMISE.then(async (verifiedUser) => {
             if (!verifiedUser) return;
             try {
-                const { buildGameAuthPayload } = await import('/static/js/app/authShellClient.js?v=20');
-                const { bootGameEngine } = await import('/static/js/app/mainClient.js?v=20');
+                const { buildGameAuthPayload } = await import('/static/js/app/authShellClient.js?v=35');
+                const { bootGameEngine } = await import('/static/js/app/mainClient.js?v=35');
                 const authPayload = await buildGameAuthPayload(verifiedUser);
                 await bootGameEngine(
                     document.getElementById('viewportWrap'),
@@ -123,5 +125,6 @@
             }
         });
     </script>
+
 </body>
 </html>

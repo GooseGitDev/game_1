@@ -1,10 +1,9 @@
-// static/js/app/worldClient.js
 import * as THREE from 'three';
-import { DEBUG_CONFIG } from './debugClient.js?v=30';
+import { DEBUG_CONFIG } from './debugClient.js?v=35';
 
 export const CHUNK_SIZE = 32;
+export const VIEW_RADIUS = 2; // 5x5 active chunks (max 64m–80m render distance)
 const CHUNK_SEGMENTS = 16;
-const VIEW_RADIUS = 2;
 
 const loadedChunks = new Map();
 let originAxesGroup = null;
@@ -12,12 +11,11 @@ let originAxesGroup = null;
 export function getTerrainHeight(seed, x, z, layer = 0) {
     if (layer !== 0) return 0.0;
     const s = seed * 0.013;
-    const ridge = Math.sin(x * 0.025 + s) * mathCos(z * 0.025 - s) * 14.0;
+    const ridge = Math.sin(x * 0.025 + s) * Math.cos(z * 0.025 - s) * 14.0;
     const hills = Math.sin(x * 0.09 - s * 2.0) * 2.2 + Math.cos(z * 0.08 + s) * 2.2;
     const detail = Math.sin((x + z) * 0.22) * 0.45;
     return ridge + hills + detail;
 }
-function mathCos(v) { return Math.cos(v); }
 
 export function initWorldScene(scene) {
     scene.background = new THREE.Color(0x0b0e14);
@@ -77,9 +75,8 @@ export function updateWorldChunks(scene, registry) {
             group.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
             loadedChunks.delete(key);
         } else {
-            // Sync terrain triangle wireframe visibility with F3 debug toggle
-            const wire = group.getObjectByName('debugWireframe');
-            if (wire) wire.visible = DEBUG_CONFIG.enabled;
+            const dbg = group.getObjectByName('debugChunkVisuals');
+            if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
         }
     }
 }
@@ -89,8 +86,10 @@ function buildTerrainChunk(seed, cx, cz, layer) {
     const geom = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SEGMENTS, CHUNK_SEGMENTS);
     geom.rotateX(-Math.PI / 2);
 
-    const worldOffsetX = cx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-    const worldOffsetZ = cz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+    const startX = cx * CHUNK_SIZE;
+    const startZ = cz * CHUNK_SIZE;
+    const worldOffsetX = startX + CHUNK_SIZE * 0.5;
+    const worldOffsetZ = startZ + CHUNK_SIZE * 0.5;
     const pos = geom.attributes.position;
 
     for (let i = 0; i < pos.count; i++) {
@@ -108,14 +107,31 @@ function buildTerrainChunk(seed, cx, cz, layer) {
     mesh.position.set(worldOffsetX, 0, worldOffsetZ);
     group.add(mesh);
 
+    // Debug group: Triangle wireframe + bright 32m chunk perimeter border
+    const debugGroup = new THREE.Group();
+    debugGroup.name = 'debugChunkVisuals';
+    debugGroup.visible = DEBUG_CONFIG.enabled;
+
     const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({
         color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.08
     }));
-    wire.name = 'debugWireframe';
-    wire.visible = DEBUG_CONFIG.enabled;
-    wire.position.copy(mesh.position);
-    wire.position.y += 0.02;
-    group.add(wire);
+    wire.position.set(worldOffsetX, 0.02, worldOffsetZ);
+    debugGroup.add(wire);
 
+    // Terrain-hugging 32m chunk perimeter border
+    const borderPts = [];
+    const step = CHUNK_SIZE / CHUNK_SEGMENTS;
+    for (let i = 0; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ, layer) + 0.08, startZ));
+    for (let i = 1; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + CHUNK_SIZE, getTerrainHeight(seed, startX + CHUNK_SIZE, startZ + i * step, layer) + 0.08, startZ + i * step));
+    for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ + CHUNK_SIZE, layer) + 0.08, startZ + CHUNK_SIZE));
+    for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX, getTerrainHeight(seed, startX, startZ + i * step, layer) + 0.08, startZ + i * step));
+
+    const borderLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(borderPts),
+        new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.55 })
+    );
+    debugGroup.add(borderLine);
+
+    group.add(debugGroup);
     return group;
 }

@@ -14,5 +14,5 @@ export async function bootGameEngine(viewportWrap, gameCanvas, debugCanvas, auth
     initDebugControls();
     initControllerSystem(viewportWrap, gameCanvas, registry);
     connectSocket(registry);
-    startClientLoop(gameCanvas, debugCanvas, registry);
+    startClientLoop(viewportWrap, gameCanvas, debugCanvas, registry);
 }

@@ -1,13 +1,13 @@
 // static/js/app/gameClient.js
 import * as THREE from 'three';
-import { sendInputIfChanged } from './networkClient.js?v=30';
-import { pollControllerSystem } from './controllerClient.js?v=30';
-import { initWorldScene, updateWorldChunks } from './worldClient.js?v=30';
-import { createCamera, updateCameraSystem } from './cameraClient.js?v=30';
-import { createRenderer, syncAndRenderEntities } from './renderClient.js?v=30';
-import { renderDebugOverlay } from './debugClient.js?v=30';
+import { sendInputIfChanged } from './networkClient.js?v=35';
+import { pollControllerSystem } from './controllerClient.js?v=35';
+import { initWorldScene, updateWorldChunks } from './worldClient.js?v=35';
+import { createCamera, updateCameraSystem } from './cameraClient.js?v=35';
+import { createRenderer, resizeViewport, syncAndRenderEntities } from './renderClient.js?v=35';
+import { renderDebugOverlay } from './debugClient.js?v=35';
 
-export function startClientLoop(gameCanvas, debugCanvas, registry) {
+export function startClientLoop(viewportWrap, gameCanvas, debugCanvas, registry) {
     const scene = new THREE.Scene();
     const camera = createCamera(gameCanvas);
     const renderer = createRenderer(gameCanvas);
@@ -21,6 +21,7 @@ export function startClientLoop(gameCanvas, debugCanvas, registry) {
         lastTime = now;
         registry.fps = dt > 0 ? Math.round(1 / dt) : 0;
 
+        resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, camera);
         pollControllerSystem(registry, dt);
         sendInputIfChanged(registry);
         updateWorldChunks(scene, registry);

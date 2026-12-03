@@ -3,21 +3,23 @@ export const VIRTUAL_PAD_CONFIG = {
     toggleKey: 'F4'
 };
 
+const buttonEls = new Map();
+
 export function initVirtualPad(containerEl, rawInput) {
     if (!containerEl) return;
 
     containerEl.innerHTML = `
         <style>
-            .vpad-root { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 14px; pointer-events: none; }
+            .vpad-root { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 10px; pointer-events: none; }
             .vpad-root.hidden { display: none; }
-            .vpad-cluster { display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
-            .vpad-row { display: flex; gap: 6px; justify-content: center; }
-            .vpad-btn { background: rgba(25, 30, 40, 0.72); border: 1px solid rgba(0, 255, 204, 0.35); color: #e0f7fa; font: bold 11px monospace; border-radius: 6px; padding: 7px 10px; touch-action: none; }
-            .vpad-btn:active, .vpad-btn.active { background: rgba(0, 255, 204, 0.35); border-color: #00ffcc; }
-            .vpad-diamond { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 2px; }
+            .vpad-cluster { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
+            .vpad-row { display: flex; gap: 4px; justify-content: center; }
+            .vpad-btn { background: rgba(25, 30, 40, 0.72); border: 1px solid rgba(0, 255, 204, 0.35); color: #e0f7fa; font: bold 10px monospace; border-radius: 6px; padding: 5px 8px; touch-action: none; transition: transform 0.05s, background 0.05s; }
+            .vpad-btn.active { background: rgba(0, 255, 204, 0.45); border-color: #ffffff; transform: translateY(2px) scale(0.94); box-shadow: inset 0 2px 4px rgba(0,0,0,0.6); }
+            .vpad-diamond { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 2px; }
             .vpad-diamond .vpad-btn { padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-            .vpad-stick { position: relative; width: 92px; height: 92px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(0,255,204,0.3); touch-action: none; }
-            .vpad-nub { position: absolute; width: 34px; height: 34px; left: 29px; top: 29px; border-radius: 50%; background: rgba(0,255,204,0.45); pointer-events: none; }
+            .vpad-stick { position: relative; width: 78px; height: 78px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(0,255,204,0.3); touch-action: none; }
+            .vpad-nub { position: absolute; width: 28px; height: 28px; left: 25px; top: 25px; border-radius: 50%; background: rgba(0,255,204,0.45); pointer-events: none; }
         </style>
         <div class="vpad-root ${VIRTUAL_PAD_CONFIG.visible ? '' : 'hidden'}" id="vpadRoot">
             <div class="vpad-cluster">
@@ -31,7 +33,10 @@ export function initVirtualPad(containerEl, rawInput) {
                     <button class="vpad-btn" data-btn="dpadLeft">◀</button><div></div><button class="vpad-btn" data-btn="dpadRight">▶</button>
                     <div></div><button class="vpad-btn" data-btn="dpadDown">▼</button><div></div>
                 </div>
-                <div class="vpad-stick" id="vpadLeftStick"><div class="vpad-nub" id="vpadLeftNub"></div></div>
+                <div class="vpad-row">
+                    <div class="vpad-stick" id="vpadLeftStick"><div class="vpad-nub" id="vpadLeftNub"></div></div>
+                    <button class="vpad-btn" data-btn="l3">L3</button>
+                </div>
             </div>
             <div class="vpad-cluster">
                 <div class="vpad-row">
@@ -44,7 +49,10 @@ export function initVirtualPad(containerEl, rawInput) {
                     <button class="vpad-btn" data-btn="square">□</button><div></div><button class="vpad-btn" data-btn="circle">○</button>
                     <div></div><button class="vpad-btn" data-btn="cross">×</button><div></div>
                 </div>
-                <div class="vpad-stick" id="vpadRightStick"><div class="vpad-nub" id="vpadRightNub"></div></div>
+                <div class="vpad-row">
+                    <button class="vpad-btn" data-btn="r3">R3</button>
+                    <div class="vpad-stick" id="vpadRightStick"><div class="vpad-nub" id="vpadRightNub"></div></div>
+                </div>
             </div>
         </div>
     `;
@@ -58,22 +66,18 @@ export function initVirtualPad(containerEl, rawInput) {
         }
     });
 
-    // Bind digital buttons
+    buttonEls.clear();
     containerEl.querySelectorAll('[data-btn]').forEach((btn) => {
         const name = btn.dataset.btn;
-        const setBtn = (down) => {
-            rawInput.touchButtons[name] = down;
-            btn.classList.toggle('active', down);
-        };
-        btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); setBtn(true); });
-        btn.addEventListener('pointerup', () => setBtn(false));
-        btn.addEventListener('pointercancel', () => setBtn(false));
+        buttonEls.set(name, btn);
+        btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); rawInput.touchButtons[name] = true; });
+        btn.addEventListener('pointerup', () => { rawInput.touchButtons[name] = false; });
+        btn.addEventListener('pointercancel', () => { rawInput.touchButtons[name] = false; });
     });
 
-    // Bind analog sticks
     bindStick(containerEl.querySelector('#vpadLeftStick'), containerEl.querySelector('#vpadLeftNub'), (nx, ny) => {
         rawInput.touchLeftStick.x = nx;
-        rawInput.touchLeftStick.y = -ny; // Up is +Z forward
+        rawInput.touchLeftStick.y = -ny;
     });
     bindStick(containerEl.querySelector('#vpadRightStick'), containerEl.querySelector('#vpadRightNub'), (nx, ny) => {
         rawInput.touchRightStick.x = nx;
@@ -81,8 +85,16 @@ export function initVirtualPad(containerEl, rawInput) {
     });
 }
 
+// Called every frame by controllerClient so keyboard, gamepad, and touch all indent the UI buttons
+export function syncVirtualPadVisuals(buttons) {
+    if (!VIRTUAL_PAD_CONFIG.visible) return;
+    for (const [name, el] of buttonEls.entries()) {
+        el.classList.toggle('active', Boolean(buttons[name]));
+    }
+}
+
 function bindStick(baseEl, nubEl, onMove) {
-    const maxR = 28;
+    const maxR = 24;
     let activeId = null;
 
     const update = (clientX, clientY) => {
@@ -99,15 +111,8 @@ function bindStick(baseEl, nubEl, onMove) {
         onMove(ox / maxR, oy / maxR);
     };
 
-    baseEl.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        activeId = e.pointerId;
-        baseEl.setPointerCapture(e.pointerId);
-        update(e.clientX, e.clientY);
-    });
-    baseEl.addEventListener('pointermove', (e) => {
-        if (e.pointerId === activeId) update(e.clientX, e.clientY);
-    });
+    baseEl.addEventListener('pointerdown', (e) => { e.preventDefault(); activeId = e.pointerId; baseEl.setPointerCapture(e.pointerId); update(e.clientX, e.clientY); });
+    baseEl.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) update(e.clientX, e.clientY); });
     const reset = (e) => {
         if (e.pointerId !== activeId) return;
         activeId = null;
