@@ -1,9 +1,9 @@
 // static/js/app/mainClient.js
-import { createRegistry } from './ecsRegistryClient.js?v=30';
-import { connectSocket } from './networkClient.js?v=30';
-import { initControllerSystem } from './controllerClient.js?v=30';
-import { startClientLoop } from './gameClient.js?v=30';
-import { initDebugControls } from './debugClient.js?v=30';
+import { createRegistry } from './ecsRegistryClient.js';
+import { connectSocket } from './networkClient.js';
+import { initControllerSystem } from './controllerClient.js';
+import { startClientLoop } from './gameClient.js';
+import { initDebugControls } from './debugClient.js';
 
 export async function bootGameEngine(viewportWrap, gameCanvas, debugCanvas, auth = null) {
     if (!gameCanvas || !debugCanvas) return;

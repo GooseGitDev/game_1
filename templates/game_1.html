@@ -110,8 +110,8 @@
         window.AUTH_SYNC_PROMISE.then(async (verifiedUser) => {
             if (!verifiedUser) return;
             try {
-                const { buildGameAuthPayload } = await import('/static/js/app/authShellClient.js?v=35');
-                const { bootGameEngine } = await import('/static/js/app/mainClient.js?v=35');
+                const { buildGameAuthPayload } = await import('/static/js/app/authShellClient.js');
+                const { bootGameEngine } = await import('/static/js/app/mainClient.js');
                 const authPayload = await buildGameAuthPayload(verifiedUser);
                 await bootGameEngine(
                     document.getElementById('viewportWrap'),

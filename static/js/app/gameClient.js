@@ -1,11 +1,11 @@
 // static/js/app/gameClient.js
 import * as THREE from 'three';
-import { sendInputIfChanged } from './networkClient.js?v=35';
-import { pollControllerSystem } from './controllerClient.js?v=35';
-import { initWorldScene, updateWorldChunks } from './worldClient.js?v=35';
-import { createCamera, updateCameraSystem } from './cameraClient.js?v=35';
-import { createRenderer, resizeViewport, syncAndRenderEntities } from './renderClient.js?v=35';
-import { renderDebugOverlay } from './debugClient.js?v=35';
+import { sendInputIfChanged } from './networkClient.js';
+import { pollControllerSystem } from './controllerClient.js';
+import { initWorldScene, updateWorldChunks } from './worldClient.js';
+import { createCamera, updateCameraSystem } from './cameraClient.js';
+import { createRenderer, resizeViewport, syncAndRenderEntities } from './renderClient.js';
+import { renderDebugOverlay } from './debugClient.js';
 
 export function startClientLoop(viewportWrap, gameCanvas, debugCanvas, registry) {
     const scene = new THREE.Scene();

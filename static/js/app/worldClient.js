@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEBUG_CONFIG } from './debugClient.js?v=35';
+import { DEBUG_CONFIG } from './debugClient.js';
 
 export const CHUNK_SIZE = 32;
 export const VIEW_RADIUS = 2; // 5x5 active chunks (max 64m–80m render distance)

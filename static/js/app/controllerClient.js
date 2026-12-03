@@ -1,4 +1,4 @@
-import { initVirtualPad, syncVirtualPadVisuals } from './virtualPadClient.js?v=35';
+import { initVirtualPad, syncVirtualPadVisuals } from './virtualPadClient.js';
 
 const KEY_BINDINGS = {
     KeyW: 'up', ArrowUp: 'up',

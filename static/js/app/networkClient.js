@@ -1,5 +1,5 @@
 // static/js/app/networkClient.js
-import { applyServerSnapshot } from './ecsRegistryClient.js?v=30';
+import { applyServerSnapshot } from './ecsRegistryClient.js';
 
 let socket = null;
 let pingInterval = null;

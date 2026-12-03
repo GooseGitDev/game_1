@@ -1,7 +1,7 @@
 // static/js/app/renderClient.js
 import * as THREE from 'three';
-import { createCharacterPrefab, animateCharacterPrefab } from './prefabFactoryClient.js?v=35';
-import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js?v=35';
+import { createCharacterPrefab, animateCharacterPrefab } from './prefabFactoryClient.js';
+import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
 
 const entityMeshes = new Map();
 

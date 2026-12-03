@@ -1,5 +1,5 @@
 // static/js/app/ecsRegistryClient.js
-import { createInputState } from './controllerClient.js?v=30';
+import { createInputState } from './controllerClient.js';
 
 export function createRegistry() {
     return {

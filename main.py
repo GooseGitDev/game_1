@@ -31,6 +31,15 @@ async def get_game(request: Request):
     response.headers["Expires"] = "0"
     return response
 
+
+@app.middleware("http")
+async def no_cache_js(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/js/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await on_connect(server_registry, websocket)
