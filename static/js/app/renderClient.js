@@ -1,14 +1,116 @@
-// static/js/app/renderClient.js (Camera-Centered Culling + Socket Attachment for Equipped Items)
 import * as THREE from 'three';
-import { createCharacterPrefab, createCrossbowPrefab, animateCharacterPrefab } from './prefabFactoryClient.js';
-import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
+import {
+    createCharacterPrefab,
+    createCrossbowPrefab,
+    createTreeGeometries,
+    createRockAsset,
+    createBushAsset,
+    animateCharacterPrefab
+} from './prefabFactoryClient.js';
+import { CHUNK_SIZE, VIEW_RADIUS, getActiveChunkProps, getMaxActiveProps } from './worldClient.js';
+import { DEBUG_CONFIG } from './debugClient.js';
+
+// Manual Frustum Test Knob: 1.0 = normal screen edge, 0.5 = inset so you can watch wire spheres cull
+export const FRUSTUM_CULL_FOV_SCALE = 1.0;
 
 export const entityMeshes = new Map();
+const propPools = {};
+
+const frustum = new THREE.Frustum();
+const projScreenMatrix = new THREE.Matrix4();
+const cullCamera = new THREE.PerspectiveCamera();
+const dummyObj = new THREE.Object3D();
+const testSphere = new THREE.Sphere();
 
 export function createRenderer(canvas) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     return renderer;
+}
+
+function createPropPool(scene, propKey, meshes, wireColor) {
+    const maxCount = getMaxActiveProps(propKey);
+    const maxGroups = (VIEW_RADIUS * 2 + 1) ** 2;
+
+    const instancedMeshes = meshes.map(({ geometry, material }) => {
+        const im = new THREE.InstancedMesh(geometry, material, maxCount);
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.frustumCulled = false;
+        scene.add(im);
+        return im;
+    });
+
+    // Wireframe sphere visualizing this prop type's frustum-cull group per chunk
+    const sphereWire = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(1, 14, 10),
+        new THREE.MeshBasicMaterial({ color: wireColor, wireframe: true, transparent: true, opacity: 0.32 }),
+        maxGroups
+    );
+    sphereWire.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    sphereWire.frustumCulled = false;
+    scene.add(sphereWire);
+
+    return { maxCount, maxGroups, instancedMeshes, sphereWire, count: 0, sphereCount: 0 };
+}
+
+function initPropPools(scene) {
+    const tree = createTreeGeometries();
+    const rock = createRockAsset();
+    const bush = createBushAsset();
+
+    propPools.trees = createPropPool(scene, 'trees', [
+        { geometry: tree.trunkGeom, material: tree.trunkMat },
+        { geometry: tree.canopyGeom, material: tree.canopyMat }
+    ], 0x00ffcc); // Cyan wire spheres for Tree groups
+
+    propPools.rocks = createPropPool(scene, 'rocks', [rock], 0xffd166);   // Gold wire spheres for Rock groups
+    propPools.bushes = createPropPool(scene, 'bushes', [bush], 0x80ed99); // Green wire spheres for Bush groups
+}
+
+function updatePropGroupPool(pool, chunkLists, propKey) {
+    pool.count = 0;
+    pool.sphereCount = 0;
+    let culled = 0;
+
+    for (const chunkData of chunkLists) {
+        const group = chunkData[propKey];
+        if (!group || !group.sphere || group.items.length === 0) continue;
+
+        if (!frustum.intersectsSphere(group.sphere)) {
+            culled += group.items.length;
+            continue;
+        }
+
+        for (const p of group.items) {
+            if (pool.count >= pool.maxCount) break;
+            dummyObj.position.set(p.x, p.y, p.z);
+            dummyObj.rotation.set(0, p.yaw, 0);
+            dummyObj.scale.setScalar(p.scale);
+            dummyObj.updateMatrix();
+
+            for (const im of pool.instancedMeshes) im.setMatrixAt(pool.count, dummyObj.matrix);
+            pool.count++;
+        }
+
+        if (DEBUG_CONFIG.enabled && pool.sphereCount < pool.maxGroups) {
+            dummyObj.position.copy(group.sphere.center);
+            dummyObj.rotation.set(0, 0, 0);
+            dummyObj.scale.setScalar(group.sphere.radius);
+            dummyObj.updateMatrix();
+            pool.sphereWire.setMatrixAt(pool.sphereCount++, dummyObj.matrix);
+        }
+    }
+
+    for (const im of pool.instancedMeshes) {
+        im.count = pool.count;
+        im.instanceMatrix.needsUpdate = true;
+    }
+
+    pool.sphereWire.visible = DEBUG_CONFIG.enabled;
+    pool.sphereWire.count = DEBUG_CONFIG.enabled ? pool.sphereCount : 0;
+    if (DEBUG_CONFIG.enabled) pool.sphereWire.instanceMatrix.needsUpdate = true;
+
+    return culled;
 }
 
 export function resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, camera) {
@@ -26,6 +128,23 @@ export function resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, 
 }
 
 export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
+    if (!propPools.trees) initPropPools(scene);
+
+    cullCamera.copy(camera);
+    cullCamera.fov = camera.fov * FRUSTUM_CULL_FOV_SCALE;
+    cullCamera.updateProjectionMatrix();
+    cullCamera.updateMatrixWorld();
+
+    projScreenMatrix.multiplyMatrices(cullCamera.projectionMatrix, cullCamera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projScreenMatrix);
+
+    const chunkLists = Array.from(getActiveChunkProps().values());
+    let culledCount = 0;
+    culledCount += updatePropGroupPool(propPools.trees, chunkLists, 'trees');
+    culledCount += updatePropGroupPool(propPools.rocks, chunkLists, 'rocks');
+    culledCount += updatePropGroupPool(propPools.bushes, chunkLists, 'bushes');
+
+    // Animated Characters & Dynamic World Items
     const activeIds = new Set(Object.keys(registry.posX));
     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
@@ -48,7 +167,6 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
             entityMeshes.set(id, mesh);
         }
 
-        // Handle item attachment states (world vs equipped in socket vs hidden in inventory)
         if (kind === 'item') {
             const istate = registry.itemState[id];
             const ownerId = String(registry.ownerId[id]);
@@ -71,18 +189,23 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         }
 
         const ex = registry.posX[id];
+        const ey = registry.posY[id];
         const ez = registry.posZ[id];
-        const entCx = Math.floor(ex / CHUNK_SIZE);
-        const entCz = Math.floor(ez / CHUNK_SIZE);
+        const inChunkRange = (registry.layer[id] === registry.activeLayer) &&
+            (Math.abs(Math.floor(ex / CHUNK_SIZE) - camCx) <= VIEW_RADIUS) &&
+            (Math.abs(Math.floor(ez / CHUNK_SIZE) - camCz) <= VIEW_RADIUS);
 
-        const inRange = (registry.layer[id] === registry.activeLayer) &&
-            (Math.abs(entCx - camCx) <= VIEW_RADIUS) &&
-            (Math.abs(entCz - camCz) <= VIEW_RADIUS);
+        testSphere.center.set(ex, ey + 0.9, ez);
+        testSphere.radius = 1.3;
+        const inFrustum = inChunkRange && frustum.intersectsSphere(testSphere);
 
-        mesh.visible = inRange;
-        if (!inRange) continue;
+        mesh.visible = inFrustum;
+        if (!inFrustum) {
+            culledCount++;
+            continue;
+        }
 
-        mesh.position.set(ex, registry.posY[id], ez);
+        mesh.position.set(ex, ey, ez);
         mesh.rotation.y = registry.yaw[id] || 0;
 
         if (kind === 'character') {
@@ -92,4 +215,11 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
     }
 
     renderer.render(scene, camera);
+
+    registry.renderStats = {
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        instancedProps: propPools.trees.count + propPools.rocks.count + propPools.bushes.count,
+        culledObjects: culledCount
+    };
 }

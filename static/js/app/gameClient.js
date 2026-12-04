@@ -24,8 +24,8 @@ export function startClientLoop(viewportWrap, gameCanvas, debugCanvas, registry)
 
         resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, camera);
         pollControllerSystem(registry, dt);
-        updateWorldChunks(scene, camera, registry);
         updateCameraSystem(camera, registry);
+        updateWorldChunks(scene, camera, registry);
         syncAndRenderEntities(renderer, scene, camera, registry, now / 1000);
         updateAimRaycast(camera, entityMeshes, registry);
 

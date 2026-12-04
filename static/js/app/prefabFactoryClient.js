@@ -7,6 +7,7 @@ export const RACE_PROFILES = {
             adult_male:   { scale: 1.00, shoulderMult: 1.08, hipMult: 0.95 },
             adult_female: { scale: 0.94, shoulderMult: 0.88, hipMult: 1.08 },
             child:        { scale: 0.68, shoulderMult: 0.85, hipMult: 0.90, headScale: 1.22 }
+
         }
     }
 };
@@ -131,3 +132,84 @@ export function animateCharacterPrefab(meshGroup, speed, timeSec, hasWeapon = fa
         rig.rightArm.rotation.x = hasWeapon ? 1.15 : rig.rightArm.rotation.x * 0.85;
     }
 }
+
+
+
+// Add to static/js/app/prefabFactoryClient.js
+export function createTreeGeometries() {
+    // 1. Tapered low-poly trunk (0m -> 3.2m height)
+    const trunkGeom = new THREE.CylinderGeometry(0.18, 0.34, 3.2, 6);
+    trunkGeom.translate(0, 1.6, 0);
+
+    // 2. Layered low-poly pine/fir canopy (2.4m -> 7.2m height)
+    const lowerCone = new THREE.ConeGeometry(1.75, 2.8, 7);
+    lowerCone.translate(0, 3.6, 0);
+    const upperCone = new THREE.ConeGeometry(1.25, 2.6, 7);
+    upperCone.translate(0, 5.4, 0);
+
+    // Merge two cones into one single canopy BufferGeometry for 1-draw-call instancing
+    const canopyGeom = mergeSimpleGeometries([lowerCone, upperCone]);
+    return {
+        trunkGeom,
+        trunkMat: new THREE.MeshStandardMaterial({ color: 0x5c3d28, flatShading: true, roughness: 0.9 }),
+        canopyGeom,
+        canopyMat: new THREE.MeshStandardMaterial({ color: 0x2d4c2b, flatShading: true, roughness: 0.85 })
+    };
+}
+
+
+
+
+function mergeSimpleGeometries(geoms) {
+    const nonIndexed = geoms.map(g => g.index ? g.toNonIndexed() : g);
+    let totalVerts = 0;
+    for (const g of nonIndexed) totalVerts += g.attributes.position.count;
+
+    const positions = new Float32Array(totalVerts * 3);
+    const normals = new Float32Array(totalVerts * 3);
+    let offset = 0;
+
+    for (const g of nonIndexed) {
+        positions.set(g.attributes.position.array, offset * 3);
+        normals.set(g.attributes.normal.array, offset * 3);
+        offset += g.attributes.position.count;
+        g.dispose();
+    }
+
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    return merged;
+}
+
+
+
+// Add to static/js/app/prefabFactoryClient.js
+
+export function createRockAsset() {
+    const geometry = new THREE.DodecahedronGeometry(0.65, 0);
+    geometry.scale(1.15, 0.72, 0.95);
+    geometry.translate(0, 0.28, 0);
+    const material = new THREE.MeshStandardMaterial({
+        color: 0x6c727a,
+        flatShading: true,
+        roughness: 0.92
+    });
+    return { geometry, material };
+}
+
+export function createBushAsset() {
+    const lower = new THREE.IcosahedronGeometry(0.55, 0);
+    lower.translate(0, 0.36, 0);
+    const upper = new THREE.IcosahedronGeometry(0.38, 0);
+    upper.translate(0.18, 0.62, 0.12);
+
+    const geometry = mergeSimpleGeometries([lower, upper]);
+    const material = new THREE.MeshStandardMaterial({
+        color: 0x3a6332,
+        flatShading: true,
+        roughness: 0.85
+    });
+    return { geometry, material };
+}
+

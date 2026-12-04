@@ -95,12 +95,20 @@ export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
         ? (registry.lastShot.hitId ? `HIT #${registry.lastShot.hitId} @ ${registry.lastShot.dist}m` : `MISS (${registry.lastShot.dist}m)`)
         : 'None';
 
+    const rs = registry.renderStats || { drawCalls: 0, triangles: 0, instancedTrees: 0, culledObjects: 0 };
     const lines = [
         `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
+        `GPU: ${rs.drawCalls} DrawCalls | ${rs.triangles} Tris | ${rs.instancedProps} InstTrees | ${rs.culledObjects} Culled`,
         `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
-        `Last Shot: ${shotInfo}`,
-        `Controls: Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop | Click/R2=Fire`
+        `Last Shot: ${shotInfo} | Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop`
     ];
+
+    // const lines = [
+    //     `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
+    //     `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
+    //     `Last Shot: ${shotInfo}`,
+    //     `Controls: Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop | Click/R2=Fire`
+    // ];
 
     debugCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
     debugCtx.fillRect(8, 8, 435, lines.length * 16 + 8);

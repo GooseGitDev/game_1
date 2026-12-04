@@ -1,13 +1,41 @@
-// static/js/app/worldClient.js (Camera-Centered Chunk Streaming)
 import * as THREE from 'three';
 import { DEBUG_CONFIG } from './debugClient.js';
 
 export const CHUNK_SIZE = 32;
-export const VIEW_RADIUS = 2;
+export const VIEW_RADIUS = 2; // 5x5 = 25 active chunks
 const CHUNK_SEGMENTS = 16;
 
+// //Edit per-chunk prop population right here
+// export const CHUNK_PROP_POPULATION = {
+//     trees:  { min: 8,  max: 16, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
+//     rocks:  { min: 5,  max: 10, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
+//     bushes: { min: 8,  max: 14, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
+// };
+
+export const CHUNK_PROP_POPULATION = {
+    trees:  { min: 0,  max: 50, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
+    rocks:  { min: 0,  max: 50, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
+    bushes: { min: 0,  max: 50, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
+};
+
+export function getMaxActiveProps(propKey) {
+    const activeChunks = (VIEW_RADIUS * 2 + 1) ** 2;
+    return activeChunks * (CHUNK_PROP_POPULATION[propKey]?.max || 16);
+}
+
 const loadedChunks = new Map();
+const chunkPropData = new Map();
 let originAxesGroup = null;
+
+function seededHash(seed, a, b, c = 0) {
+    let h = Math.imul(seed ^ a, 0x27d4eb2d) ^ Math.imul(b, 0x165667b1) ^ Math.imul(c, 0x9e3779b9);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+export function getActiveChunkProps() {
+    return chunkPropData;
+}
 
 export function getTerrainHeight(seed, x, z, layer = 0) {
     if (layer !== 0) return 0.0;
@@ -40,10 +68,58 @@ function makeAxisLine(x1, y1, z1, x2, y2, z2, colorHex) {
     return new THREE.Line(geom, new THREE.LineBasicMaterial({ color: colorHex }));
 }
 
+function generateChunkProps(seed, cx, cz, layer) {
+    if (layer !== 0) {
+        return {
+            trees:  { items: [], sphere: null },
+            rocks:  { items: [], sphere: null },
+            bushes: { items: [], sphere: null }
+        };
+    }
+    return {
+        trees:  scatterPropGroup(seed, cx, cz, layer, 10,  CHUNK_PROP_POPULATION.trees),
+        rocks:  scatterPropGroup(seed, cx, cz, layer, 200, CHUNK_PROP_POPULATION.rocks),
+        bushes: scatterPropGroup(seed, cx, cz, layer, 400, CHUNK_PROP_POPULATION.bushes)
+    };
+}
+
+function scatterPropGroup(seed, cx, cz, layer, salt, cfg) {
+    const items = [];
+    const startX = cx * CHUNK_SIZE;
+    const startZ = cz * CHUNK_SIZE;
+    const span = Math.max(0, cfg.max - cfg.min + 1);
+    const count = cfg.min + Math.floor(seededHash(seed, cx, cz, salt) * span);
+
+    const bounds = new THREE.Box3();
+    const ptMin = new THREE.Vector3();
+    const ptMax = new THREE.Vector3();
+
+    for (let i = 0; i < count; i++) {
+        const base = salt + i * 4;
+        const wx = startX + seededHash(seed, cx, cz, base + 1) * CHUNK_SIZE;
+        const wz = startZ + seededHash(seed, cx, cz, base + 2) * CHUNK_SIZE;
+        if (Math.hypot(wx, wz) < cfg.clearRadius) continue;
+
+        const wy = getTerrainHeight(seed, wx, wz, layer);
+        const yaw = seededHash(seed, cx, cz, base + 3) * Math.PI * 2;
+        const scale = cfg.minScale + seededHash(seed, cx, cz, base + 4) * (cfg.maxScale - cfg.minScale);
+
+        items.push({ x: wx, y: wy, z: wz, yaw, scale });
+
+        const r = cfg.radiusPad * scale;
+        ptMin.set(wx - r, wy - 0.5, wz - r);
+        ptMax.set(wx + r, wy + cfg.heightPad * scale, wz + r);
+        bounds.expandByPoint(ptMin);
+        bounds.expandByPoint(ptMax);
+    }
+
+    const sphere = items.length > 0 ? bounds.getBoundingSphere(new THREE.Sphere()) : null;
+    return { items, sphere };
+}
+
 export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
 
-    // Camera is the center actor for world streaming
     const centerCx = Math.floor(camera.position.x / CHUNK_SIZE);
     const centerCz = Math.floor(camera.position.z / CHUNK_SIZE);
     const layer = registry.activeLayer;
@@ -60,6 +136,7 @@ export function updateWorldChunks(scene, camera, registry) {
                 const chunkGroup = buildTerrainChunk(registry.seed, cx, cz, layer);
                 scene.add(chunkGroup);
                 loadedChunks.set(key, chunkGroup);
+                chunkPropData.set(key, generateChunkProps(registry.seed, cx, cz, layer));
             }
         }
     }
@@ -69,6 +146,7 @@ export function updateWorldChunks(scene, camera, registry) {
             scene.remove(group);
             group.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
             loadedChunks.delete(key);
+            chunkPropData.delete(key);
         } else {
             const dbg = group.getObjectByName('debugChunkVisuals');
             if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
