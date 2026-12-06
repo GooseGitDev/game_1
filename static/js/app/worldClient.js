@@ -1,30 +1,33 @@
 import * as THREE from 'three';
 import { DEBUG_CONFIG } from './debugClient.js';
+import { buildSurfaceNetsGeometry } from './isosurfaceClient.js';
 
-export const CHUNK_SIZE = 32;
-export const VIEW_RADIUS = 2; // 5x5 = 25 active chunks
-const CHUNK_SEGMENTS = 16;
+// export const CHUNK_SIZE = 16;   // 16m x 16m x 16m true 3D cubic chunks
+// export const VOXEL_SIZE = 1.0;  // 1.0m resolution (smooth curves & caves)
+// export const VIEW_RADIUS = 2;   // 5x5 horizontal chunks
+// export const VIEW_RADIUS_Y = 1; // 3 vertical chunk layers (48m vertical window)
 
-// //Edit per-chunk prop population right here
-// export const CHUNK_PROP_POPULATION = {
-//     trees:  { min: 8,  max: 16, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
-//     rocks:  { min: 5,  max: 10, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
-//     bushes: { min: 8,  max: 14, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
-// };
+export const CHUNK_SIZE = 24;   // 24m x 24m x 24m 3D cubic chunks
+export const VOXEL_SIZE = 1.5;  // 1.5m smooth low-poly resolution (fast 60 FPS)
+export const VIEW_RADIUS = 2;   // 120m x 120m active area
+export const VIEW_RADIUS_Y = 1; // 72m vertical window
+
+
 
 export const CHUNK_PROP_POPULATION = {
-    trees:  { min: 0,  max: 50, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
-    rocks:  { min: 0,  max: 50, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
-    bushes: { min: 0,  max: 50, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
+    trees:  { min: 2, max: 11, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
+    rocks:  { min: 2, max: 11, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
+    bushes: { min: 3, max: 11, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
 };
 
 export function getMaxActiveProps(propKey) {
-    const activeChunks = (VIEW_RADIUS * 2 + 1) ** 2;
-    return activeChunks * (CHUNK_PROP_POPULATION[propKey]?.max || 16);
+    const activeChunks = ((VIEW_RADIUS * 2 + 1) ** 2) * (VIEW_RADIUS_Y * 2 + 1);
+    return activeChunks * (CHUNK_PROP_POPULATION[propKey]?.max || 6);
 }
 
 const loadedChunks = new Map();
 const chunkPropData = new Map();
+export const clientTerrainEdits = new Map(); // Future pickaxe sculpt edits
 let originAxesGroup = null;
 
 function seededHash(seed, a, b, c = 0) {
@@ -37,18 +40,55 @@ export function getActiveChunkProps() {
     return chunkPropData;
 }
 
-export function getTerrainHeight(seed, x, z, layer = 0) {
-    if (layer !== 0) return 0.0;
+export function getBaseSurfaceY(seed, x, z) {
     const s = seed * 0.013;
-    const ridge = Math.sin(x * 0.025 + s) * Math.cos(z * 0.025 - s) * 14.0;
+    const ridge = Math.sin(x * 0.025 + s) * Math.cos(z * 0.025 - s) * 12.0;
     const hills = Math.sin(x * 0.09 - s * 2.0) * 2.2 + Math.cos(z * 0.08 + s) * 2.2;
-    const detail = Math.sin((x + z) * 0.22) * 0.45;
-    return ridge + hills + detail;
+    return ridge + hills;
+}
+
+// Mirrors world_server.py get_density() identically
+export function getDensity(seed, x, y, z) {
+    const surfY = getBaseSurfaceY(seed, x, z);
+    let d = y - surfY;
+
+    const s = seed * 0.017;
+    d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.6;
+
+    if (y < surfY + 1.5) {
+        const caveWave =
+            Math.sin(x * 0.11 + s) * Math.cos(y * 0.15) +
+            Math.sin(y * 0.13 - s) * Math.cos(z * 0.11 + s) +
+            Math.sin(z * 0.12 + x * 0.09);
+        if (caveWave > 1.35) {
+            d += (caveWave - 1.35) * 8.0;
+        }
+    }
+
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cy = Math.floor(y / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+            for (let dz = -1; dz <= 1; dz++) {
+                const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+                if (!edits) continue;
+                for (const ed of edits) {
+                    const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+                    if (dist < ed.r) {
+                        const falloff = 1.0 - dist / ed.r;
+                        d += ed.strength * (falloff * falloff);
+                    }
+                }
+            }
+        }
+    }
+    return d;
 }
 
 export function initWorldScene(scene) {
     scene.background = new THREE.Color(0x0b0e14);
-    scene.fog = new THREE.FogExp2(0x0b0e14, 0.012);
+    scene.fog = new THREE.FogExp2(0x0b0e14, 0.014);
 
     scene.add(new THREE.HemisphereLight(0xddeeff, 0x223322, 1.1));
     const sun = new THREE.DirectionalLight(0xfff5e4, 1.4);
@@ -68,27 +108,31 @@ function makeAxisLine(x1, y1, z1, x2, y2, z2, colorHex) {
     return new THREE.Line(geom, new THREE.LineBasicMaterial({ color: colorHex }));
 }
 
-function generateChunkProps(seed, cx, cz, layer) {
-    if (layer !== 0) {
-        return {
-            trees:  { items: [], sphere: null },
-            rocks:  { items: [], sphere: null },
-            bushes: { items: [], sphere: null }
-        };
+function generateChunkProps3D(seed, cx, cy, cz) {
+    const startX = cx * CHUNK_SIZE;
+    const startY = cy * CHUNK_SIZE;
+    const startZ = cz * CHUNK_SIZE;
+
+    // Quick reject: skip prop placement if chunk is high in sky or deep underground
+    const midSurf = getBaseSurfaceY(seed, startX + 8, startZ + 8);
+    if (startY > midSurf + 16 || startY + CHUNK_SIZE < midSurf - 16) {
+        return { trees: { items: [], sphere: null }, rocks: { items: [], sphere: null }, bushes: { items: [], sphere: null } };
     }
+
     return {
-        trees:  scatterPropGroup(seed, cx, cz, layer, 10,  CHUNK_PROP_POPULATION.trees),
-        rocks:  scatterPropGroup(seed, cx, cz, layer, 200, CHUNK_PROP_POPULATION.rocks),
-        bushes: scatterPropGroup(seed, cx, cz, layer, 400, CHUNK_PROP_POPULATION.bushes)
+        trees:  scatterSurfaceProps3D(seed, cx, cy, cz, 10,  CHUNK_PROP_POPULATION.trees),
+        rocks:  scatterSurfaceProps3D(seed, cx, cy, cz, 200, CHUNK_PROP_POPULATION.rocks),
+        bushes: scatterSurfaceProps3D(seed, cx, cy, cz, 400, CHUNK_PROP_POPULATION.bushes)
     };
 }
 
-function scatterPropGroup(seed, cx, cz, layer, salt, cfg) {
+function scatterSurfaceProps3D(seed, cx, cy, cz, salt, cfg) {
     const items = [];
     const startX = cx * CHUNK_SIZE;
+    const startY = cy * CHUNK_SIZE;
     const startZ = cz * CHUNK_SIZE;
     const span = Math.max(0, cfg.max - cfg.min + 1);
-    const count = cfg.min + Math.floor(seededHash(seed, cx, cz, salt) * span);
+    const count = cfg.min + Math.floor(seededHash(seed, cx * 31 + cy, cz, salt) * span);
 
     const bounds = new THREE.Box3();
     const ptMin = new THREE.Vector3();
@@ -96,14 +140,35 @@ function scatterPropGroup(seed, cx, cz, layer, salt, cfg) {
 
     for (let i = 0; i < count; i++) {
         const base = salt + i * 4;
-        const wx = startX + seededHash(seed, cx, cz, base + 1) * CHUNK_SIZE;
-        const wz = startZ + seededHash(seed, cx, cz, base + 2) * CHUNK_SIZE;
+        const wx = startX + seededHash(seed, cx, cz + cy, base + 1) * CHUNK_SIZE;
+        const wz = startZ + seededHash(seed, cx + cy, cz, base + 2) * CHUNK_SIZE;
         if (Math.hypot(wx, wz) < cfg.clearRadius) continue;
 
-        const wy = getTerrainHeight(seed, wx, wz, layer);
+        // Scan downward inside this 24m vertical chunk for solid ground with open sky above
+        let wy = null;
+        for (let y = startY + CHUNK_SIZE - 0.5; y >= startY; y -= 0.5) {
+            const dFloor = getDensity(seed, wx, y, wz);
+            const dAbove = getDensity(seed, wx, y + 1.2, wz);
+            if (dFloor < 0 && dAbove > 0.4) {
+                // Interpolate exact surface Y and verify solid footing across prop footprint
+                const dStepAbove = getDensity(seed, wx, y + 0.5, wz);
+                const exactY = dStepAbove >= 0 ? y + 0.5 * (dStepAbove / (dStepAbove - dFloor)) : y;
+                const solidFootprint =
+                    getDensity(seed, wx + 0.6, exactY - 0.6, wz) < -0.2 &&
+                    getDensity(seed, wx - 0.6, exactY - 0.6, wz) < -0.2 &&
+                    getDensity(seed, wx, exactY - 0.6, wz + 0.6) < -0.2 &&
+                    getDensity(seed, wx, exactY - 0.6, wz - 0.6) < -0.2;
+
+                if (solidFootprint) {
+                    wy = exactY - 0.12; // Embed base slightly into slope so roots/rocks never float
+                }
+                break;
+            }
+        }
+        if (wy === null) continue;
+
         const yaw = seededHash(seed, cx, cz, base + 3) * Math.PI * 2;
         const scale = cfg.minScale + seededHash(seed, cx, cz, base + 4) * (cfg.maxScale - cfg.minScale);
-
         items.push({ x: wx, y: wy, z: wz, yaw, scale });
 
         const r = cfg.radiusPad * scale;
@@ -120,23 +185,33 @@ function scatterPropGroup(seed, cx, cz, layer, salt, cfg) {
 export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
 
-    const centerCx = Math.floor(camera.position.x / CHUNK_SIZE);
-    const centerCz = Math.floor(camera.position.z / CHUNK_SIZE);
-    const layer = registry.activeLayer;
+    // Stream around player focal point so zooming camera out never unloads terrain in front of you
+    const lid = registry.localId;
+    const focusX = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
+    const focusY = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
+    const focusZ = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : camera.position.z;
+
+    const centerCx = Math.floor(focusX / CHUNK_SIZE);
+    const centerCy = Math.floor(focusY / CHUNK_SIZE);
+    const centerCz = Math.floor(focusZ / CHUNK_SIZE);
+
     const needed = new Set();
 
     for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
-        for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
-            const cx = centerCx + dx;
-            const cz = centerCz + dz;
-            const key = `${layer}:${cx}:${cz}`;
-            needed.add(key);
+        for (let dy = -VIEW_RADIUS_Y; dy <= VIEW_RADIUS_Y; dy++) {
+            for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
+                const cx = centerCx + dx;
+                const cy = centerCy + dy;
+                const cz = centerCz + dz;
+                const key = `${cx}:${cy}:${cz}`;
+                needed.add(key);
 
-            if (!loadedChunks.has(key)) {
-                const chunkGroup = buildTerrainChunk(registry.seed, cx, cz, layer);
-                scene.add(chunkGroup);
-                loadedChunks.set(key, chunkGroup);
-                chunkPropData.set(key, generateChunkProps(registry.seed, cx, cz, layer));
+                if (!loadedChunks.has(key)) {
+                    const chunkGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+                    scene.add(chunkGroup);
+                    loadedChunks.set(key, chunkGroup);
+                    chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+                }
             }
         }
     }
@@ -154,52 +229,52 @@ export function updateWorldChunks(scene, camera, registry) {
     }
 }
 
-function buildTerrainChunk(seed, cx, cz, layer) {
+function buildTerrainChunk3D(seed, cx, cy, cz) {
     const group = new THREE.Group();
-    const geom = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SEGMENTS, CHUNK_SEGMENTS);
-    geom.rotateX(-Math.PI / 2);
-
     const startX = cx * CHUNK_SIZE;
+    const startY = cy * CHUNK_SIZE;
     const startZ = cz * CHUNK_SIZE;
-    const worldOffsetX = startX + CHUNK_SIZE * 0.5;
-    const worldOffsetZ = startZ + CHUNK_SIZE * 0.5;
-    const pos = geom.attributes.position;
 
-    for (let i = 0; i < pos.count; i++) {
-        const wx = pos.getX(i) + worldOffsetX;
-        const wz = pos.getZ(i) + worldOffsetZ;
-        pos.setY(i, getTerrainHeight(seed, wx, wz, layer));
+    // Pad 1 voxel on +X/+Y/+Z so neighboring 3D chunks stitch seamlessly without cracks
+    const geom = buildSurfaceNetsGeometry(
+        CHUNK_SIZE + VOXEL_SIZE * 2,
+        VOXEL_SIZE,
+        startX,
+        startY,
+        startZ,
+        (wx, wy, wz) => getDensity(seed, wx, wy, wz)
+    );
+
+
+    if (geom) {
+        const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+            color: cy < 0 ? 0x454952 : 0x3b5238,
+            flatShading: true,
+            roughness: 0.9
+        }));
+        group.add(mesh);
+
+        const debugGroup = new THREE.Group();
+        debugGroup.name = 'debugChunkVisuals';
+        debugGroup.visible = DEBUG_CONFIG.enabled;
+
+        // Isosurface triangle wireframe
+        const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({
+            color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.08
+        }));
+        debugGroup.add(wire);
+
+        // 16m x 16m x 16m 3D Cubic Chunk Wireframe Box
+        const cubeEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SIZE));
+        const cubeLine = new THREE.LineSegments(
+            cubeEdges,
+            new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.35 })
+        );
+        cubeLine.position.set(startX + CHUNK_SIZE * 0.5, startY + CHUNK_SIZE * 0.5, startZ + CHUNK_SIZE * 0.5);
+        debugGroup.add(cubeLine);
+
+        group.add(debugGroup);
     }
-    geom.computeVertexNormals();
 
-    const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
-        color: layer === 0 ? 0x3b5238 : 0x383b42, flatShading: true, roughness: 0.9
-    }));
-    mesh.position.set(worldOffsetX, 0, worldOffsetZ);
-    group.add(mesh);
-
-    const debugGroup = new THREE.Group();
-    debugGroup.name = 'debugChunkVisuals';
-    debugGroup.visible = DEBUG_CONFIG.enabled;
-
-    const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({
-        color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.08
-    }));
-    wire.position.set(worldOffsetX, 0.02, worldOffsetZ);
-    debugGroup.add(wire);
-
-    const borderPts = [];
-    const step = CHUNK_SIZE / CHUNK_SEGMENTS;
-    for (let i = 0; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ, layer) + 0.08, startZ));
-    for (let i = 1; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + CHUNK_SIZE, getTerrainHeight(seed, startX + CHUNK_SIZE, startZ + i * step, layer) + 0.08, startZ + i * step));
-    for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ + CHUNK_SIZE, layer) + 0.08, startZ + CHUNK_SIZE));
-    for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX, getTerrainHeight(seed, startX, startZ + i * step, layer) + 0.08, startZ + i * step));
-
-    debugGroup.add(new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(borderPts),
-        new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.6 })
-    ));
-
-    group.add(debugGroup);
     return group;
 }

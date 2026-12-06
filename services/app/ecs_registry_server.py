@@ -1,5 +1,5 @@
 import random
-from services.app.world_server import WORLD_SEED, get_terrain_height
+from services.app.world_server import WORLD_SEED, find_spawn_y
 
 SKIN_TONES = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#d8a48f"]
 BODY_TYPES = ["adult_male", "adult_female", "child"]
@@ -55,7 +55,7 @@ def spawn_world_item(registry: dict, item_type: str, x: float, z: float, layer: 
     registry["owner_id"][eid] = None
     registry["pos_x"][eid] = round(x, 2)
     registry["pos_z"][eid] = round(z, 2)
-    registry["pos_y"][eid] = get_terrain_height(registry["seed"], x, z, layer)
+    registry["pos_y"][eid] = find_spawn_y(registry["seed"], x, z)
     registry["vel_x"][eid] = 0.0
     registry["vel_z"][eid] = 0.0
     registry["yaw"][eid] = round(random.uniform(0, 6.28), 2)
@@ -73,7 +73,7 @@ def spawn_character(registry: dict, sx: float | None = None, sz: float | None = 
     registry["kind"][eid] = "character"
     registry["pos_x"][eid] = x
     registry["pos_z"][eid] = z
-    registry["pos_y"][eid] = get_terrain_height(registry["seed"], x, z, 0)
+    registry["pos_y"][eid] = find_spawn_y(registry["seed"], x, z)
     registry["vel_x"][eid] = 0.0
     registry["vel_z"][eid] = 0.0
     registry["yaw"][eid] = 0.0

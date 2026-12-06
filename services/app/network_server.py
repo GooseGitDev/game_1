@@ -2,7 +2,7 @@ import json
 import math
 from fastapi import WebSocket
 from services.app.ecs_registry_server import spawn_or_link_player, disconnect_player
-from services.app.world_server import get_terrain_height
+from services.app.world_server import find_spawn_y
 
 async def on_connect(registry: dict, websocket: WebSocket):
     await websocket.accept()
@@ -100,7 +100,7 @@ def handle_drop(registry: dict, eid: int):
     registry["item_state"][held] = "world"
     registry["pos_x"][held] = round(dx, 2)
     registry["pos_z"][held] = round(dz, 2)
-    registry["pos_y"][held] = get_terrain_height(registry["seed"], dx, dz, layer)
+    registry["pos_y"][held] = find_spawn_y(registry["seed"], dx, dz)
     registry["yaw"][held] = round(yaw, 2)
     registry["layer"][held] = layer
 

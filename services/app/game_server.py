@@ -1,10 +1,10 @@
-# services/app/game_server.py
+# In services/app/game_server.py:
 import asyncio
 import math
 import time
 from services.app.ecs_registry_server import create_registry
 from services.app.network_server import broadcast_state
-from services.app.world_server import get_terrain_height
+from services.app.world_server import resolve_ground_y
 
 server_registry = create_registry()
 
@@ -38,9 +38,11 @@ def movement_system(registry: dict, dt: float):
 
         nx = registry["pos_x"][eid] + vx * dt
         nz = registry["pos_z"][eid] + vz * dt
+        ny = resolve_ground_y(seed, nx, registry["pos_y"][eid], nz, dt)
+
         registry["pos_x"][eid] = nx
+        registry["pos_y"][eid] = ny
         registry["pos_z"][eid] = nz
-        registry["pos_y"][eid] = get_terrain_height(seed, nx, nz, registry["layer"][eid])
 
 async def run_server_loop(registry: dict, tick_rate: int = 30):
     tick_duration = 1.0 / tick_rate
