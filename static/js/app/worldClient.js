@@ -47,21 +47,151 @@ export function getBaseSurfaceY(seed, x, z) {
     return ridge + hills;
 }
 
-// Mirrors world_server.py get_density() identically
+
+
+///version 1 of cave formation
+// // Mirrors world_server.py get_density() identically
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     let d = y - surfY;
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.6;
+
+//     if (y < surfY + 1.5) {
+//         const caveWave =
+//             Math.sin(x * 0.11 + s) * Math.cos(y * 0.15) +
+//             Math.sin(y * 0.13 - s) * Math.cos(z * 0.11 + s) +
+//             Math.sin(z * 0.12 + x * 0.09);
+//         if (caveWave > 1.35) {
+//             d += (caveWave - 1.35) * 8.0;
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+
+
+///version 2 of cave formation
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     let d = y - surfY;
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.6;
+
+//     // Winding interconnected cave tunnels (must match world_server.py identically)
+//     if (y < surfY + 1.5) {
+//         const caveWave =
+//             Math.sin(x * 0.055 + s) * Math.cos(y * 0.09) +
+//             Math.sin(y * 0.08 - s) * Math.cos(z * 0.055 + s) +
+//             Math.sin(z * 0.06 + x * 0.05);
+//         if (caveWave > 0.85) {
+//             d += (caveWave - 0.85) * 10.0;
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+
+// ///version 3 of cave formation
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     let d = y - surfY;
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
+
+//     // 3D Ridged Tunnel Tubes (must match world_server.py identically)
+//     if (y < surfY + 1.2) {
+//         const w1 = Math.sin(x * 0.045 + Math.sin(z * 0.03 + s) * 1.8) + Math.cos(y * 0.085 - z * 0.035);
+//         const w2 = Math.cos(z * 0.045 + Math.cos(x * 0.03 - s) * 1.8) + Math.sin(y * 0.075 + x * 0.035);
+//         const tubeDist = Math.hypot(w1, w2);
+//         const tunnelRadius = 0.48;
+//         if (tubeDist < tunnelRadius) {
+//             const carve = (1.0 - tubeDist / tunnelRadius) * 9.0;
+//             d += carve;
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+
+///version 4 of cave formation
 export function getDensity(seed, x, y, z) {
     const surfY = getBaseSurfaceY(seed, x, z);
     let d = y - surfY;
 
     const s = seed * 0.017;
-    d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.6;
+    d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
 
-    if (y < surfY + 1.5) {
-        const caveWave =
-            Math.sin(x * 0.11 + s) * Math.cos(y * 0.15) +
-            Math.sin(y * 0.13 - s) * Math.cos(z * 0.11 + s) +
-            Math.sin(z * 0.12 + x * 0.09);
-        if (caveWave > 1.35) {
-            d += (caveWave - 1.35) * 8.0;
+    // Regional cave mask + diving tunnels (must match world_server.py identically)
+    const caveRegion = Math.sin(x * 0.009 + s) * Math.cos(z * 0.009 - s);
+    if (y < surfY + 1.0 && caveRegion > 0.25) {
+        const w1 = Math.sin(x * 0.045 + y * 0.13 + Math.sin(z * 0.03 + s) * 1.6);
+        const w2 = Math.cos(z * 0.045 - y * 0.12 + Math.cos(x * 0.03 - s) * 1.6);
+        const tubeDist = Math.hypot(w1, w2);
+        const tunnelRadius = 0.42 * Math.min(1.0, (caveRegion - 0.25) * 3.0);
+        if (tubeDist < tunnelRadius) {
+            const carve = (1.0 - tubeDist / tunnelRadius) * 10.0;
+            d += carve;
         }
     }
 
@@ -85,6 +215,7 @@ export function getDensity(seed, x, y, z) {
     }
     return d;
 }
+
 
 export function initWorldScene(scene) {
     scene.background = new THREE.Color(0x0b0e14);
@@ -182,10 +313,56 @@ function scatterSurfaceProps3D(seed, cx, cy, cz, salt, cfg) {
     return { items, sphere };
 }
 
+// export function updateWorldChunks(scene, camera, registry) {
+//     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
+
+//     // Stream around player focal point so zooming camera out never unloads terrain in front of you
+//     const lid = registry.localId;
+//     const focusX = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
+//     const focusY = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
+//     const focusZ = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : camera.position.z;
+
+//     const centerCx = Math.floor(focusX / CHUNK_SIZE);
+//     const centerCy = Math.floor(focusY / CHUNK_SIZE);
+//     const centerCz = Math.floor(focusZ / CHUNK_SIZE);
+
+//     const needed = new Set();
+
+//     for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
+//         for (let dy = -VIEW_RADIUS_Y; dy <= VIEW_RADIUS_Y; dy++) {
+//             for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
+//                 const cx = centerCx + dx;
+//                 const cy = centerCy + dy;
+//                 const cz = centerCz + dz;
+//                 const key = `${cx}:${cy}:${cz}`;
+//                 needed.add(key);
+
+//                 if (!loadedChunks.has(key)) {
+//                     const chunkGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+//                     scene.add(chunkGroup);
+//                     loadedChunks.set(key, chunkGroup);
+//                     chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+//                 }
+//             }
+//         }
+//     }
+
+//     for (const [key, group] of loadedChunks.entries()) {
+//         if (!needed.has(key)) {
+//             scene.remove(group);
+//             group.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
+//             loadedChunks.delete(key);
+//             chunkPropData.delete(key);
+//         } else {
+//             const dbg = group.getObjectByName('debugChunkVisuals');
+//             if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
+//         }
+//     }
+// }
+
 export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
 
-    // Stream around player focal point so zooming camera out never unloads terrain in front of you
     const lid = registry.localId;
     const focusX = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
     const focusY = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
@@ -196,6 +373,7 @@ export function updateWorldChunks(scene, camera, registry) {
     const centerCz = Math.floor(focusZ / CHUNK_SIZE);
 
     const needed = new Set();
+    const pendingBuilds = [];
 
     for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
         for (let dy = -VIEW_RADIUS_Y; dy <= VIEW_RADIUS_Y; dy++) {
@@ -207,13 +385,22 @@ export function updateWorldChunks(scene, camera, registry) {
                 needed.add(key);
 
                 if (!loadedChunks.has(key)) {
-                    const chunkGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
-                    scene.add(chunkGroup);
-                    loadedChunks.set(key, chunkGroup);
-                    chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+                    const distSq = dx * dx + dy * dy + dz * dz;
+                    pendingBuilds.push({ cx, cy, cz, key, distSq });
                 }
             }
         }
+    }
+
+    // Build closest chunks first, capped at 2 chunks per frame to prevent frame spikes
+    pendingBuilds.sort((a, b) => a.distSq - b.distSq);
+    const maxPerFrame = 2;
+    for (let i = 0; i < Math.min(maxPerFrame, pendingBuilds.length); i++) {
+        const { cx, cy, cz, key } = pendingBuilds[i];
+        const chunkGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+        scene.add(chunkGroup);
+        loadedChunks.set(key, chunkGroup);
+        chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
     }
 
     for (const [key, group] of loadedChunks.entries()) {
@@ -228,6 +415,9 @@ export function updateWorldChunks(scene, camera, registry) {
         }
     }
 }
+
+
+
 
 function buildTerrainChunk3D(seed, cx, cy, cz) {
     const group = new THREE.Group();

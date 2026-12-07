@@ -1,4 +1,8 @@
+// static/js/app/cameraClient.js
 import * as THREE from 'three';
+
+const camTarget = new THREE.Vector3();
+let camInitialized = false;
 
 export function createCamera(canvas) {
     const camera = new THREE.PerspectiveCamera(65, canvas.width / canvas.height, 0.1, 500);
@@ -6,24 +10,31 @@ export function createCamera(canvas) {
     return camera;
 }
 
-export function updateCameraSystem(camera, registry) {
+export function updateCameraSystem(camera, registry, dt = 1 / 60) {
     const lid = registry.localId;
     const px = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
     const py = lid && registry.posY[lid] !== undefined ? registry.posY[lid] + 1.45 : 1.45;
     const pz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
 
+    if (!camInitialized || Math.hypot(px - camTarget.x, pz - camTarget.z) > 6.0) {
+        camTarget.set(px, py, pz);
+        camInitialized = true;
+    } else {
+        const blend = 1.0 - Math.exp(-22.0 * dt);
+        camTarget.x += (px - camTarget.x) * blend;
+        camTarget.y += (py - camTarget.y) * blend;
+        camTarget.z += (pz - camTarget.z) * blend;
+    }
+
     const yaw = registry.cameraYaw;
     const pitch = registry.cameraPitch;
     const dist = registry.cameraDist;
 
-    // Right-shoulder lateral offset (+0.55m) so character head never blocks center reticle
+    // Right-shoulder lateral offset (+0.55m)
     const shoulderOffset = 0.55;
-    const rightX = Math.cos(yaw) * shoulderOffset;
-    const rightZ = -Math.sin(yaw) * shoulderOffset;
-
-    const tx = px + rightX;
-    const ty = py;
-    const tz = pz + rightZ;
+    const tx = camTarget.x + Math.cos(yaw) * shoulderOffset;
+    const ty = camTarget.y;
+    const tz = camTarget.z - Math.sin(yaw) * shoulderOffset;
 
     const horizDist = Math.cos(pitch) * dist;
     const vertDist = Math.sin(pitch) * dist;

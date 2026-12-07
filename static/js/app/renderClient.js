@@ -127,6 +127,105 @@ export function resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, 
     }
 }
 
+// export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
+//     if (!propPools.trees) initPropPools(scene);
+
+//     cullCamera.copy(camera);
+//     cullCamera.fov = camera.fov * FRUSTUM_CULL_FOV_SCALE;
+//     cullCamera.updateProjectionMatrix();
+//     cullCamera.updateMatrixWorld();
+
+//     projScreenMatrix.multiplyMatrices(cullCamera.projectionMatrix, cullCamera.matrixWorldInverse);
+//     frustum.setFromProjectionMatrix(projScreenMatrix);
+
+//     const chunkLists = Array.from(getActiveChunkProps().values());
+//     let culledCount = 0;
+//     culledCount += updatePropGroupPool(propPools.trees, chunkLists, 'trees');
+//     culledCount += updatePropGroupPool(propPools.rocks, chunkLists, 'rocks');
+//     culledCount += updatePropGroupPool(propPools.bushes, chunkLists, 'bushes');
+
+//     // Animated Characters & Dynamic World Items
+//     const activeIds = new Set(Object.keys(registry.posX));
+//     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+//     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
+
+//     for (const [id, mesh] of entityMeshes.entries()) {
+//         if (!activeIds.has(id)) {
+//             if (mesh.parent) mesh.parent.remove(mesh);
+//             entityMeshes.delete(id);
+//         }
+//     }
+
+//     for (const id of activeIds) {
+//         const kind = registry.kind[id];
+//         let mesh = entityMeshes.get(id);
+//         if (!mesh) {
+//             mesh = kind === 'item'
+//                 ? createCrossbowPrefab()
+//                 : createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
+//             scene.add(mesh);
+//             entityMeshes.set(id, mesh);
+//         }
+
+//         if (kind === 'item') {
+//             const istate = registry.itemState[id];
+//             const ownerId = String(registry.ownerId[id]);
+//             if (istate === 'equipped' && entityMeshes.has(ownerId)) {
+//                 const socket = entityMeshes.get(ownerId).userData.rig?.rightHandSocket;
+//                 if (socket && mesh.parent !== socket) {
+//                     socket.add(mesh);
+//                     mesh.position.set(0, -0.05, 0);
+//                     mesh.rotation.set(-Math.PI / 2, 0, 0);
+//                 }
+//                 mesh.visible = entityMeshes.get(ownerId).visible;
+//                 continue;
+//             } else if (istate === 'inventory') {
+//                 mesh.visible = false;
+//                 continue;
+//             } else if (mesh.parent !== scene) {
+//                 scene.add(mesh);
+//                 mesh.rotation.set(0, 0, 0);
+//             }
+//         }
+
+//         const ex = registry.posX[id];
+//         const ey = registry.posY[id];
+//         const ez = registry.posZ[id];
+//         const inChunkRange = (registry.layer[id] === registry.activeLayer) &&
+//             (Math.abs(Math.floor(ex / CHUNK_SIZE) - camCx) <= VIEW_RADIUS) &&
+//             (Math.abs(Math.floor(ez / CHUNK_SIZE) - camCz) <= VIEW_RADIUS);
+
+//         testSphere.center.set(ex, ey + 0.9, ez);
+//         testSphere.radius = 1.3;
+//         const inFrustum = inChunkRange && frustum.intersectsSphere(testSphere);
+
+//         mesh.visible = inFrustum;
+//         if (!inFrustum) {
+//             culledCount++;
+//             continue;
+//         }
+
+//         mesh.position.set(ex, ey, ez);
+//         mesh.rotation.y = registry.yaw[id] || 0;
+
+//         if (kind === 'character') {
+//             const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
+//             animateCharacterPrefab(mesh, speed, timeSec, registry.heldItem[id] !== null);
+//         }
+//     }
+
+//     renderer.render(scene, camera);
+
+//     registry.renderStats = {
+//         drawCalls: renderer.info.render.calls,
+//         triangles: renderer.info.render.triangles,
+//         instancedProps: propPools.trees.count + propPools.rocks.count + propPools.bushes.count,
+//         culledObjects: culledCount
+//     };
+// }
+
+
+
 export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
     if (!propPools.trees) initPropPools(scene);
 
@@ -144,7 +243,6 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
     culledCount += updatePropGroupPool(propPools.rocks, chunkLists, 'rocks');
     culledCount += updatePropGroupPool(propPools.bushes, chunkLists, 'bushes');
 
-    // Animated Characters & Dynamic World Items
     const activeIds = new Set(Object.keys(registry.posX));
     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
@@ -155,6 +253,8 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
             entityMeshes.delete(id);
         }
     }
+
+    const blend = 1.0 - Math.exp(-22.0 * (1 / 60));
 
     for (const id of activeIds) {
         const kind = registry.kind[id];
@@ -185,6 +285,7 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
             } else if (mesh.parent !== scene) {
                 scene.add(mesh);
                 mesh.rotation.set(0, 0, 0);
+                mesh.userData.spawned = false;
             }
         }
 
@@ -205,7 +306,15 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
             continue;
         }
 
-        mesh.position.set(ex, ey, ez);
+        // Snap immediately on first spawn or teleport; smoothly interpolate otherwise
+        if (!mesh.userData.spawned || Math.hypot(ex - mesh.position.x, ez - mesh.position.z) > 6.0) {
+            mesh.position.set(ex, ey, ez);
+            mesh.userData.spawned = true;
+        } else {
+            mesh.position.x += (ex - mesh.position.x) * blend;
+            mesh.position.y += (ey - mesh.position.y) * blend;
+            mesh.position.z += (ez - mesh.position.z) * blend;
+        }
         mesh.rotation.y = registry.yaw[id] || 0;
 
         if (kind === 'character') {

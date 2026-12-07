@@ -19,6 +19,7 @@ def create_registry() -> dict:
         "pos_z": {},
         "vel_x": {},
         "vel_z": {},
+        "vel_y": {},
         "yaw": {},
         "pitch": {},
         "layer": {},
@@ -58,6 +59,7 @@ def spawn_world_item(registry: dict, item_type: str, x: float, z: float, layer: 
     registry["pos_y"][eid] = find_spawn_y(registry["seed"], x, z)
     registry["vel_x"][eid] = 0.0
     registry["vel_z"][eid] = 0.0
+    registry["vel_y"][eid] = 0.0
     registry["yaw"][eid] = round(random.uniform(0, 6.28), 2)
     registry["pitch"][eid] = 0.0
     registry["layer"][eid] = layer
@@ -76,6 +78,7 @@ def spawn_character(registry: dict, sx: float | None = None, sz: float | None = 
     registry["pos_y"][eid] = find_spawn_y(registry["seed"], x, z)
     registry["vel_x"][eid] = 0.0
     registry["vel_z"][eid] = 0.0
+    registry["vel_y"][eid] = 0.0
     registry["yaw"][eid] = 0.0
     registry["pitch"][eid] = 0.0
     registry["layer"][eid] = 0
@@ -112,5 +115,6 @@ def disconnect_player(registry: dict, websocket) -> int | None:
     registry["connected"][eid] = False
     registry["vel_x"][eid] = 0.0
     registry["vel_z"][eid] = 0.0
+    registry["vel_y"][eid] = 0.0
     registry["inputs"][eid] = {"move_x": 0.0, "move_z": 0.0, "yaw": registry["yaw"][eid], "pitch": 0.0, "sprint": False}
     return eid

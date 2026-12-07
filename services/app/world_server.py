@@ -13,30 +13,137 @@ def get_base_surface_y(seed: int, x: float, z: float) -> float:
     hills = math.sin(x * 0.09 - s * 2.0) * 2.2 + math.cos(z * 0.08 + s) * 2.2
     return ridge + hills
 
+
+#### version 1 of cave formation
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     """
+#     3D Scalar Density Field (1 unit = 1 meter):
+#       density < 0.0 -> Solid earth/rock
+#       density >= 0.0 -> Open air / cavern space
+#     """
+#     surf_y = get_base_surface_y(seed, x, z)
+#     d = y - surf_y
+
+#     # 3D overhang & ridge folding
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.6
+
+#     # Cave pockets can breach up to +1.5m above base surface to carve open cave mouths
+#     if y < surf_y + 1.5:
+#         cave_wave = (
+#             math.sin(x * 0.11 + s) * math.cos(y * 0.15)
+#             + math.sin(y * 0.13 - s) * math.cos(z * 0.11 + s)
+#             + math.sin(z * 0.12 + x * 0.09)
+#         )
+#         if cave_wave > 1.35:
+#             d += (cave_wave - 1.35) * 8.0
+
+#     # Apply any sculpted terrain edits (digging/molding) in nearby chunks
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+
+#     return d
+
+
+#### version 2 of cave formation
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     surf_y = get_base_surface_y(seed, x, z)
+#     d = y - surf_y
+
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.6
+
+#     # Winding interconnected cave tunnels (breaches up to +1.5m to open hillside mouths)
+#     if y < surf_y + 1.5:
+#         cave_wave = (
+#             math.sin(x * 0.055 + s) * math.cos(y * 0.09)
+#             + math.sin(y * 0.08 - s) * math.cos(z * 0.055 + s)
+#             + math.sin(z * 0.06 + x * 0.05)
+#         )
+#         if cave_wave > 0.85:
+#             d += (cave_wave - 0.85) * 10.0
+
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+#     return d
+
+
+
+# #### version 3 of cave formation
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     surf_y = get_base_surface_y(seed, x, z)
+#     d = y - surf_y
+
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
+
+#     # 3D Ridged Tunnel Tubes: where two 3D waves cross 0 simultaneously, a continuous winding tube forms
+#     if y < surf_y + 1.2:
+#         w1 = math.sin(x * 0.045 + math.sin(z * 0.03 + s) * 1.8) + math.cos(y * 0.085 - z * 0.035)
+#         w2 = math.cos(z * 0.045 + math.cos(x * 0.03 - s) * 1.8) + math.sin(y * 0.075 + x * 0.035)
+#         # Tube radius metric: smaller = narrower tunnel, larger = wider cavern passage
+#         tube_dist = math.hypot(w1, w2)
+#         tunnel_radius = 0.48
+#         if tube_dist < tunnel_radius:
+#             # Smoothly carve open air (+density) inside the winding tube
+#             carve = (1.0 - (tube_dist / tunnel_radius)) * 9.0
+#             d += carve
+
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+#     return d
+
+
+# #### version 4 of cave formation
 def get_density(seed: int, x: float, y: float, z: float) -> float:
-    """
-    3D Scalar Density Field (1 unit = 1 meter):
-      density < 0.0 -> Solid earth/rock
-      density >= 0.0 -> Open air / cavern space
-    """
     surf_y = get_base_surface_y(seed, x, z)
     d = y - surf_y
 
-    # 3D overhang & ridge folding
     s = seed * 0.017
-    d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.6
+    d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
 
-    # Cave pockets can breach up to +1.5m above base surface to carve open cave mouths
-    if y < surf_y + 1.5:
-        cave_wave = (
-            math.sin(x * 0.11 + s) * math.cos(y * 0.15)
-            + math.sin(y * 0.13 - s) * math.cos(z * 0.11 + s)
-            + math.sin(z * 0.12 + x * 0.09)
-        )
-        if cave_wave > 1.35:
-            d += (cave_wave - 1.35) * 8.0
+    # Regional cave mask: restricts caves to natural karst/mountain zones (~150m scale)
+    cave_region = math.sin(x * 0.009 + s) * math.cos(z * 0.009 - s)
+    if y < surf_y + 1.0 and cave_region > 0.25:
+        # Coupled (x, y, z) waves pitch tunnels downward so they dive deep underground
+        w1 = math.sin(x * 0.045 + y * 0.13 + math.sin(z * 0.03 + s) * 1.6)
+        w2 = math.cos(z * 0.045 - y * 0.12 + math.cos(x * 0.03 - s) * 1.6)
+        tube_dist = math.hypot(w1, w2)
+        tunnel_radius = 0.42 * min(1.0, (cave_region - 0.25) * 3.0)
+        if tube_dist < tunnel_radius:
+            carve = (1.0 - (tube_dist / tunnel_radius)) * 10.0
+            d += carve
 
-    # Apply any sculpted terrain edits (digging/molding) in nearby chunks
     cx, cy, cz = get_chunk_coords_3d(x, y, z)
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
@@ -49,8 +156,9 @@ def get_density(seed: int, x: float, y: float, z: float) -> float:
                     if dist < ed["r"]:
                         falloff = 1.0 - (dist / ed["r"])
                         d += ed["strength"] * (falloff * falloff)
-
     return d
+
+
 
 def get_mesh_density(seed: int, x: float, y: float, z: float) -> float:
     """Trilinearly interpolates the 1.5m voxel grid corners so server feet match the visual mesh 1:1."""
@@ -96,41 +204,219 @@ def find_spawn_y(seed: int, x: float, z: float) -> float:
         y -= 0.25
     return round(get_base_surface_y(seed, x, z), 2)
 
-def resolve_ground_y(seed: int, x: float, current_y: float, z: float, dt: float) -> float:
-    """
-    Cave-aware 3D foot solver matching the 1.5m trilinear voxel mesh:
-    - Probes from waist height (+0.75m) so walking under cave roofs never snaps onto the ceiling.
-    - Checks head clearance (+1.2m) before stepping up slopes so low cave lips act as solid walls.
-    """
-    step = 0.25
-    waist_y = current_y + 0.75
-    d_prev = get_mesh_density(seed, x, waist_y, z)
+# def resolve_ground_y(seed: int, x: float, current_y: float, z: float, dt: float) -> float:
+#     """
+#     Cave-aware 3D foot solver matching the 1.5m trilinear voxel mesh:
+#     - Probes from waist height (+0.75m) so walking under cave roofs never snaps onto the ceiling.
+#     - Checks head clearance (+1.2m) before stepping up slopes so low cave lips act as solid walls.
+#     """
+#     step = 0.25
+#     waist_y = current_y + 0.75
+#     d_prev = get_mesh_density(seed, x, waist_y, z)
 
-    # 1. Waist is in open air: scan downward for floor or fall smoothly into cavern
-    if d_prev >= 0.0:
-        max_drop = max(2.0, 18.0 * dt)
-        steps = int(max_drop / step) + 1
-        for i in range(1, steps + 1):
-            test_y = waist_y - i * step
-            d_curr = get_mesh_density(seed, x, test_y, z)
-            if d_curr < 0.0:
-                y_air = test_y + step
-                t = d_prev / (d_prev - d_curr)
-                return round(y_air - t * step, 4)
-            d_prev = d_curr
-        return round(current_y - max_drop, 4)
+#     # 1. Waist is in open air: scan downward for floor or fall smoothly into cavern
+#     if d_prev >= 0.0:
+#         max_drop = max(2.0, 18.0 * dt)
+#         steps = int(max_drop / step) + 1
+#         for i in range(1, steps + 1):
+#             test_y = waist_y - i * step
+#             d_curr = get_mesh_density(seed, x, test_y, z)
+#             if d_curr < 0.0:
+#                 y_air = test_y + step
+#                 t = d_prev / (d_prev - d_curr)
+#                 return round(y_air - t * step, 4)
+#             d_prev = d_curr
+#         return round(current_y - max_drop, 4)
 
-    # 2. Waist hit solid ground (walking uphill): step up only if head space above is clear
-    for i in range(1, 5):  # Up to +1.0m slope step
-        test_y = waist_y + i * step
-        d_curr = get_mesh_density(seed, x, test_y, z)
-        if d_curr >= 0.0:
-            if get_mesh_density(seed, x, test_y + 1.2, z) >= 0.0:
-                y_solid = test_y - step
-                t = d_prev / (d_prev - d_curr)
-                return round(y_solid + t * step, 4)
-            break
+#     # 2. Waist hit solid ground (walking uphill): step up only if head space above is clear
+#     for i in range(1, 5):  # Up to +1.0m slope step
+#         test_y = waist_y + i * step
+#         d_curr = get_mesh_density(seed, x, test_y, z)
+#         if d_curr >= 0.0:
+#             if get_mesh_density(seed, x, test_y + 1.2, z) >= 0.0:
+#                 y_solid = test_y - step
+#                 t = d_prev / (d_prev - d_curr)
+#                 return round(y_solid + t * step, 4)
+#             break
+#         d_prev = d_curr
+
+#     # Blocked by steep cliff or low cave ceiling: stay at current elevation
+#     return current_y
+
+
+
+
+
+def is_capsule_clear(seed: int, x: float, foot_y: float, z: float) -> bool:
+    """Checks knees (+0.55m), chest (+1.1m), and head (+1.6m) are in open air."""
+    return (
+        get_mesh_density(seed, x, foot_y + 0.55, z) >= 0.0
+        and get_mesh_density(seed, x, foot_y + 1.10, z) >= 0.0
+        and get_mesh_density(seed, x, foot_y + 1.60, z) >= 0.0
+    )
+
+def find_floor_below(seed: int, x: float, start_y: float, z: float, max_scan: float = 2.5) -> float | None:
+    """Scans downward from start_y up to max_scan meters for exact density=0 floor."""
+    step = 0.2
+    d_prev = get_mesh_density(seed, x, start_y, z)
+    if d_prev < 0.0:
+        return None
+    steps = int(max_scan / step) + 1
+    for i in range(1, steps + 1):
+        ty = start_y - i * step
+        d_curr = get_mesh_density(seed, x, ty, z)
+        if d_curr < 0.0:
+            y_air = ty + step
+            t = d_prev / (d_prev - d_curr)
+            return round(y_air - t * step, 4)
         d_prev = d_curr
+    return None
 
-    # Blocked by steep cliff or low cave ceiling: stay at current elevation
-    return current_y
+# def try_step_horizontal(seed: int, x: float, y: float, z: float, vx: float, vz: float, dt: float) -> tuple[float, float, float, bool]:
+#     """Attempts to move horizontally by (vx*dt, vz*dt), stepping up walkable slopes up to 0.55m."""
+#     nx = x + vx * dt
+#     nz = z + vz * dt
+#     # Probe from max walkable step height (+0.55m) down to -0.65m drop
+#     floor_y = find_floor_below(seed, nx, y + 0.55, nz, max_scan=1.2)
+#     if floor_y is not None and is_capsule_clear(seed, nx, floor_y, nz):
+#         return nx, floor_y, nz, True
+#     # Also allow stepping off a cliff into open air if capsule at current height is clear
+#     if floor_y is None and is_capsule_clear(seed, nx, y, nz):
+#         return nx, y, nz, True
+#     return x, y, z, False
+
+# def solve_character_move(seed: int, x: float, y: float, z: float, vx: float, vy: float, vz: float, dt: float) -> tuple[float, float, float, float, float, float]:
+#     """
+#     Morrowind-style 3D movement:
+#     - Walkable slopes step smoothly; steep cliffs block & slide along wall normal; ledges fall under gravity.
+#     """
+#     # 1. Horizontal movement with wall sliding
+#     if abs(vx) > 0.001 or abs(vz) > 0.001:
+#         nx, ny, nz, ok = try_step_horizontal(seed, x, y, z, vx, vz, dt)
+#         if not ok:
+#             # Compute horizontal outward wall normal from density gradient at chest height
+#             eps = 0.35
+#             cy = y + 0.85
+#             gx = get_mesh_density(seed, x + eps, cy, z) - get_mesh_density(seed, x - eps, cy, z)
+#             gz = get_mesh_density(seed, x, cy, z + eps) - get_mesh_density(seed, x, cy, z - eps)
+#             glen = math.hypot(gx, gz)
+#             if glen > 1e-4:
+#                 nx_dir, nz_dir = gx / glen, gz / glen
+#                 dot = vx * nx_dir + vz * nz_dir
+#                 if dot < 0.0:
+#                     vx -= dot * nx_dir
+#                     vz -= dot * nz_dir
+#             nx, ny, nz, ok = try_step_horizontal(seed, x, y, z, vx, vz, dt)
+#             if not ok:
+#                 vx, vz = 0.0, 0.0
+#                 nx, ny, nz = x, y, z
+#         x, y, z = nx, ny, nz
+
+#     # 2. Vertical grounding & gravity fall
+#     floor_y = find_floor_below(seed, x, y + 0.35, z, max_scan=max(0.6, abs(vy * dt) + 0.5))
+#     if floor_y is not None and y + vy * dt <= floor_y + 0.05:
+#         y = floor_y
+#         vy = 0.0
+#     else:
+#         vy = max(-28.0, vy - 18.0 * dt)
+#         y = round(y + vy * dt, 4)
+
+#     return round(x, 4), round(y, 4), round(z, 4), round(vx, 3), round(vy, 3), round(vz, 3)
+
+
+
+MAX_WALK_SLOPE_DEG = 35.0       # Hard cliff cutoff in degrees (steeper = cliff / future Climbing)
+SLOPE_FEATHER_START_DEG = 18.0  # Uphill slowdown begins at this angle
+SLOPE_MIN_SPEED_MULT = 0.55     # Minimum speed multiplier right before cliff cutoff (0.55 = 55% speed)
+
+MAX_SLOPE_RATIO = math.tan(math.radians(MAX_WALK_SLOPE_DEG))
+FEATHER_START_RATIO = math.tan(math.radians(SLOPE_FEATHER_START_DEG))
+
+def try_step_horizontal(seed: int, x: float, y: float, z: float, vx: float, vz: float, dt: float) -> tuple[float, float, float, bool]:
+    nx = x + vx * dt
+    nz = z + vz * dt
+    horiz_dist = math.hypot(nx - x, nz - z)
+    if horiz_dist < 1e-5:
+        return x, y, z, True
+
+    # Small 0.03m tolerance so true slope angle controls cutoff accurately
+    max_rise = horiz_dist * MAX_SLOPE_RATIO + 0.03
+    probe_top = y + max_rise
+
+    if get_mesh_density(seed, nx, probe_top, nz) < 0.0:
+        return x, y, z, False
+
+    floor_y = find_floor_below(seed, nx, probe_top, nz, max_scan=max_rise + 0.65)
+    if floor_y is not None:
+        rise = floor_y - y
+        if rise <= max_rise and is_capsule_clear(seed, nx, floor_y, nz):
+            slope_ratio = rise / horiz_dist
+            if slope_ratio > FEATHER_START_RATIO and MAX_SLOPE_RATIO > FEATHER_START_RATIO:
+                t = min(1.0, (slope_ratio - FEATHER_START_RATIO) / (MAX_SLOPE_RATIO - FEATHER_START_RATIO))
+                speed_mult = 1.0 - (1.0 - SLOPE_MIN_SPEED_MULT) * t
+                nx = x + (nx - x) * speed_mult
+                nz = z + (nz - z) * speed_mult
+                feathered_floor = find_floor_below(seed, nx, y + max_rise, nz, max_scan=max_rise + 0.65)
+                if feathered_floor is not None:
+                    floor_y = feathered_floor
+            return nx, floor_y, nz, True
+        return x, y, z, False
+
+    if is_capsule_clear(seed, nx, y, nz):
+        return nx, y, nz, True
+    return x, y, z, False
+
+def solve_character_move(
+    seed: int, x: float, y: float, z: float,
+    vx: float, vy: float, vz: float,
+    wish_vx: float, wish_vz: float,
+    air_control: float, dt: float
+) -> tuple[float, float, float, float, float, float, bool]:
+    floor_here = find_floor_below(seed, x, y + 0.35, z, max_scan=0.55)
+    grounded_now = (floor_here is not None) or (get_mesh_density(seed, x, y - 0.05, z) < 0.0)
+
+    if grounded_now:
+        vx, vz = wish_vx, wish_vz
+    else:
+        steer = min(1.0, air_control * 8.0 * dt)
+        vx += (wish_vx - vx) * steer
+        vz += (wish_vz - vz) * steer
+
+    # 1. Horizontal movement with wall sliding
+    if abs(vx) > 0.001 or abs(vz) > 0.001:
+        nx, ny, nz, ok = try_step_horizontal(seed, x, y, z, vx, vz, dt)
+        if not ok:
+            eps = 0.35
+            cy = y + 0.85
+            gx = get_mesh_density(seed, x + eps, cy, z) - get_mesh_density(seed, x - eps, cy, z)
+            gz = get_mesh_density(seed, x, cy, z + eps) - get_mesh_density(seed, x, cy, z - eps)
+            glen = math.hypot(gx, gz)
+            if glen > 1e-4:
+                nx_dir, nz_dir = gx / glen, gz / glen
+                dot = vx * nx_dir + vz * nz_dir
+                if dot < 0.0:
+                    vx -= dot * nx_dir
+                    vz -= dot * nz_dir
+            nx, ny, nz, ok = try_step_horizontal(seed, x, y, z, vx, vz, dt)
+            if not ok:
+                vx, vz = 0.0, 0.0
+                nx, ny, nz = x, y, z
+        x, y, z = nx, ny, nz
+
+    # 2. Vertical grounding & gravity fall (never fall through solid rock)
+    floor_y = find_floor_below(seed, x, y + 0.45, z, max_scan=max(0.7, abs(vy * dt) + 0.6))
+    if floor_y is not None and y + vy * dt <= floor_y + 0.05:
+        y = floor_y
+        vy = 0.0
+        grounded = True
+    elif get_mesh_density(seed, x, y - 0.05, z) < 0.0:
+        # Safety net: feet are touching/slightly inside solid ground, snap cleanly to surface
+        y = find_spawn_y(seed, x, z)
+        vy = 0.0
+        grounded = True
+    else:
+        vy = max(-28.0, vy - 18.0 * dt)
+        y = round(y + vy * dt, 4)
+        grounded = False
+
+    return round(x, 4), round(y, 4), round(z, 4), round(vx, 3), round(vy, 3), round(vz, 3), grounded
