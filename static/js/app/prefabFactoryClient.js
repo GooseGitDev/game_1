@@ -114,25 +114,41 @@ export function createCrossbowPrefab() {
     return group;
 }
 
-export function animateCharacterPrefab(meshGroup, speed, timeSec, hasWeapon = false) {
+export function animateCharacterPrefab(meshGroup, speed, timeSec, heldType = null, swingProgress = 0) {
     const rig = meshGroup.userData.rig;
     if (!rig) return;
 
+    // Legs & Left Arm walk cycle
     if (speed > 0.15) {
         const freq = speed > 5.5 ? 14.0 : 10.0;
         const swing = Math.sin(timeSec * freq) * 0.55;
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
         rig.leftArm.rotation.x = -swing * 0.7;
-        rig.rightArm.rotation.x = hasWeapon ? 1.15 : swing * 0.7;
     } else {
         rig.leftLeg.rotation.x *= 0.85;
         rig.rightLeg.rotation.x *= 0.85;
         rig.leftArm.rotation.x *= 0.85;
-        rig.rightArm.rotation.x = hasWeapon ? 1.15 : rig.rightArm.rotation.x * 0.85;
+    }
+
+    // Right Arm pose based on equipped item & active swing
+    if (swingProgress > 0) {
+        // Wind up high (+2.4 rad) during first 35% of swing, then chop downward to +0.5 rad
+        const angle = swingProgress < 0.35
+            ? 0.9 + (swingProgress / 0.35) * 1.5
+            : 2.4 - ((swingProgress - 0.35) / 0.65) * 1.9;
+        rig.rightArm.rotation.x = angle;
+    } else if (heldType === 'crossbow') {
+        rig.rightArm.rotation.x = 1.15;
+    } else if (heldType === 'pickaxe') {
+        rig.rightArm.rotation.x = 0.75; // Ready carry angle
+    } else if (speed > 0.15) {
+        const freq = speed > 5.5 ? 14.0 : 10.0;
+        rig.rightArm.rotation.x = Math.sin(timeSec * freq) * 0.55 * 0.7;
+    } else {
+        rig.rightArm.rotation.x *= 0.85;
     }
 }
-
 
 
 // Add to static/js/app/prefabFactoryClient.js
@@ -213,3 +229,30 @@ export function createBushAsset() {
     return { geometry, material };
 }
 
+export function createPickaxePrefab() {
+    const group = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4528, flatShading: true, roughness: 0.85 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x4b525c, flatShading: true, metalness: 0.65, roughness: 0.45 });
+
+    // Wooden handle (0.95m along Y when standing, rotates forward in hand socket)
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.95, 6), woodMat);
+    handle.position.set(0, 0.45, 0);
+    group.add(handle);
+
+    // Iron socket collar near top of haft
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.08), ironMat);
+    collar.position.set(0, 0.84, 0);
+    group.add(collar);
+
+    // Curved double-ended pick head pointing forward (-Z) and back (+Z)
+    const frontPick = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.28, 4), ironMat);
+    frontPick.rotation.x = -Math.PI / 2 - 0.18;
+    frontPick.position.set(0, 0.82, -0.15);
+
+    const backPick = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.26, 4), ironMat);
+    backPick.rotation.x = Math.PI / 2 + 0.18;
+    backPick.position.set(0, 0.82, 0.14);
+
+    group.add(frontPick, backPick);
+    return group;
+}

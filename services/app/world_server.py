@@ -127,7 +127,9 @@ def get_base_surface_y(seed: int, x: float, z: float) -> float:
 # #### version 4 of cave formation
 def get_density(seed: int, x: float, y: float, z: float) -> float:
     surf_y = get_base_surface_y(seed, x, z)
-    d = y - surf_y
+    # d = y - surf_y
+    d = max(-2.5, y - surf_y)
+
 
     s = seed * 0.017
     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
@@ -420,3 +422,28 @@ def solve_character_move(
         grounded = False
 
     return round(x, 4), round(y, 4), round(z, 4), round(vx, 3), round(vy, 3), round(vz, 3), grounded
+
+
+
+
+def raycast_terrain_hit(seed: int, origin: list[float], direction: list[float], max_reach: float = 4.5) -> tuple[float, float, float] | None:
+    ox, oy, oz = origin
+    dx, dy, dz = direction
+    dlen = math.hypot(dx, dy, dz) or 1.0
+    dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
+
+    step = 0.25
+    steps = int(max_reach / step) + 1
+    for i in range(1, steps + 1):
+        t = i * step
+        px, py, pz = ox + dx * t, oy + dy * t, oz + dz * t
+        if get_mesh_density(seed, px, py, pz) < 0.0:
+            return (round(px, 2), round(py, 2), round(pz, 2))
+    return None
+
+def add_terrain_edit(x: float, y: float, z: float, radius: float = 2.4, strength: float = 3.6) -> dict:
+    cx, cy, cz = get_chunk_coords_3d(x, y, z)
+    key = f"{cx}:{cy}:{cz}"
+    edit = {"x": round(x, 2), "y": round(y, 2), "z": round(z, 2), "r": radius, "strength": strength}
+    terrain_edits.setdefault(key, []).append(edit)
+    return edit

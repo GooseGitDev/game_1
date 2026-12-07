@@ -18,6 +18,7 @@ export function createRegistry() {
         race: {}, bodyType: {}, skinTone: {},
         heldItem: {}, inventory: {},
         itemType: {}, itemState: {}, ownerId: {},
+        activeSwings: {}, // entityId -> startTimeMs
         // Aim & Shot telemetry
         aimTarget: null,
         lastShot: null,

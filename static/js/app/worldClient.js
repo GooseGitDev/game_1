@@ -177,7 +177,8 @@ export function getBaseSurfaceY(seed, x, z) {
 ///version 4 of cave formation
 export function getDensity(seed, x, y, z) {
     const surfY = getBaseSurfaceY(seed, x, z);
-    let d = y - surfY;
+    // let d = y - surfY;
+    let d = Math.max(-2.5, y - surfY);
 
     const s = seed * 0.017;
     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
@@ -360,9 +361,80 @@ function scatterSurfaceProps3D(seed, cx, cy, cz, salt, cfg) {
 //     }
 // }
 
+
+const dirtyChunkKeys = new Set();
+
+// export function applyTerrainEdit(edit) {
+//     if (!edit) return;
+//     const cx = Math.floor(edit.x / CHUNK_SIZE);
+//     const cy = Math.floor(edit.y / CHUNK_SIZE);
+//     const cz = Math.floor(edit.z / CHUNK_SIZE);
+//     const key = `${cx}:${cy}:${cz}`;
+
+//     if (!clientTerrainEdits.has(key)) clientTerrainEdits.set(key, []);
+//     clientTerrainEdits.get(key).push(edit);
+
+//     // Mark the edited chunk + all 26 neighbors dirty so shared boundary seams re-stitch cleanly
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const nKey = `${cx + dx}:${cy + dy}:${cz + dz}`;
+//                 if (loadedChunks.has(nKey)) dirtyChunkKeys.add(nKey);
+//             }
+//         }
+//     }
+// }
+
+export function applyTerrainEdit(edit) {
+    if (!edit) return;
+    const cx = Math.floor(edit.x / CHUNK_SIZE);
+    const cy = Math.floor(edit.y / CHUNK_SIZE);
+    const cz = Math.floor(edit.z / CHUNK_SIZE);
+    const key = `${cx}:${cy}:${cz}`;
+
+    if (!clientTerrainEdits.has(key)) clientTerrainEdits.set(key, []);
+    clientTerrainEdits.get(key).push(edit);
+
+    // Only rebuild chunks whose padded voxel grid actually intersects the brush sphere
+    const pad = edit.r + VOXEL_SIZE * 2;
+    const minCx = Math.floor((edit.x - pad) / CHUNK_SIZE);
+    const maxCx = Math.floor((edit.x + pad) / CHUNK_SIZE);
+    const minCy = Math.floor((edit.y - pad) / CHUNK_SIZE);
+    const maxCy = Math.floor((edit.y + pad) / CHUNK_SIZE);
+    const minCz = Math.floor((edit.z - pad) / CHUNK_SIZE);
+    const maxCz = Math.floor((edit.z + pad) / CHUNK_SIZE);
+
+    for (let ix = minCx; ix <= maxCx; ix++) {
+        for (let iy = minCy; iy <= maxCy; iy++) {
+            for (let iz = minCz; iz <= maxCz; iz++) {
+                const nKey = `${ix}:${iy}:${iz}`;
+                if (loadedChunks.has(nKey)) dirtyChunkKeys.add(nKey);
+            }
+        }
+    }
+}
+
 export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
 
+    // 1. Immediately rebuild any chunks modified by live pickaxe sculpting
+    if (dirtyChunkKeys.size > 0) {
+        for (const key of Array.from(dirtyChunkKeys)) {
+            dirtyChunkKeys.delete(key);
+            const oldGroup = loadedChunks.get(key);
+            if (oldGroup) {
+                scene.remove(oldGroup);
+                oldGroup.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
+            }
+            const [cx, cy, cz] = key.split(':').map(Number);
+            const newGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+            scene.add(newGroup);
+            loadedChunks.set(key, newGroup);
+            chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+        }
+    }
+
+    // 2. Stream chunks around player focal point
     const lid = registry.localId;
     const focusX = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
     const focusY = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
@@ -392,7 +464,6 @@ export function updateWorldChunks(scene, camera, registry) {
         }
     }
 
-    // Build closest chunks first, capped at 2 chunks per frame to prevent frame spikes
     pendingBuilds.sort((a, b) => a.distSq - b.distSq);
     const maxPerFrame = 2;
     for (let i = 0; i < Math.min(maxPerFrame, pendingBuilds.length); i++) {
@@ -415,9 +486,6 @@ export function updateWorldChunks(scene, camera, registry) {
         }
     }
 }
-
-
-
 
 function buildTerrainChunk3D(seed, cx, cy, cz) {
     const group = new THREE.Group();

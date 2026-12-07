@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
     createCharacterPrefab,
+    createPickaxePrefab,
     createCrossbowPrefab,
     createTreeGeometries,
     createRockAsset,
@@ -259,23 +260,43 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
     for (const id of activeIds) {
         const kind = registry.kind[id];
         let mesh = entityMeshes.get(id);
+        // if (!mesh) {
+        //     mesh = kind === 'item'
+        //         ? createCrossbowPrefab()
+        //         : createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
+        //     scene.add(mesh);
+        //     entityMeshes.set(id, mesh);
+        // }
         if (!mesh) {
-            mesh = kind === 'item'
-                ? createCrossbowPrefab()
-                : createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
+            if (kind === 'item') {
+                mesh = registry.itemType[id] === 'pickaxe' ? createPickaxePrefab() : createCrossbowPrefab();
+            } else {
+                mesh = createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
+            }
             scene.add(mesh);
             entityMeshes.set(id, mesh);
         }
+
 
         if (kind === 'item') {
             const istate = registry.itemState[id];
             const ownerId = String(registry.ownerId[id]);
             if (istate === 'equipped' && entityMeshes.has(ownerId)) {
                 const socket = entityMeshes.get(ownerId).userData.rig?.rightHandSocket;
+                // if (socket && mesh.parent !== socket) {
+                //     socket.add(mesh);
+                //     mesh.position.set(0, -0.05, 0);
+                //     mesh.rotation.set(-Math.PI / 2, 0, 0);
+                // }
                 if (socket && mesh.parent !== socket) {
                     socket.add(mesh);
-                    mesh.position.set(0, -0.05, 0);
-                    mesh.rotation.set(-Math.PI / 2, 0, 0);
+                    if (registry.itemType[id] === 'pickaxe') {
+                        mesh.position.set(0, -0.02, -0.18);
+                        mesh.rotation.set(-Math.PI / 2, 0, 0);
+                    } else {
+                        mesh.position.set(0, -0.05, 0);
+                        mesh.rotation.set(-Math.PI / 2, 0, 0);
+                    }
                 }
                 mesh.visible = entityMeshes.get(ownerId).visible;
                 continue;
@@ -317,9 +338,18 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         }
         mesh.rotation.y = registry.yaw[id] || 0;
 
+        // if (kind === 'character') {
+        //     const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
+        //     animateCharacterPrefab(mesh, speed, timeSec, registry.heldItem[id] !== null);
+        // }
         if (kind === 'character') {
             const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
-            animateCharacterPrefab(mesh, speed, timeSec, registry.heldItem[id] !== null);
+            const heldId = registry.heldItem[id];
+            const heldType = heldId !== null ? registry.itemType[String(heldId)] : null;
+            const swingStart = registry.activeSwings?.[id] || 0;
+            const swingElapsed = (performance.now() - swingStart) / 1000;
+            const swingProgress = swingStart > 0 && swingElapsed < 0.42 ? swingElapsed / 0.42 : 0;
+            animateCharacterPrefab(mesh, speed, timeSec, heldType, swingProgress);
         }
     }
 

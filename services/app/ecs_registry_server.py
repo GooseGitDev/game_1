@@ -38,13 +38,13 @@ def create_registry() -> dict:
     }
 
 def seed_initial_world_entities(registry: dict):
-    """Spawns a few initial crossbows and an idle NPC for testing."""
+    """Spawns initial crossbows, pickaxes, and an idle NPC near world origin."""
     if registry["next_id"] > 1:
         return
-    # Spawn 3 crossbows near world origin
     for pos in [(2.5, -3.0), (-4.0, -5.0), (5.0, 4.0)]:
         spawn_world_item(registry, "crossbow", pos[0], pos[1], 0)
-    # Spawn 1 idle humanoid NPC target
+    for pos in [(-2.0, -2.5), (1.8, 2.2), (-3.5, 3.0), (4.0, -1.5)]:
+        spawn_world_item(registry, "pickaxe", pos[0], pos[1], 0)
     spawn_character(registry, sx=0.0, sz=-8.0, connected=False)
 
 def spawn_world_item(registry: dict, item_type: str, x: float, z: float, layer: int = 0) -> int:
