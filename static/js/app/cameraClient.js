@@ -6,24 +6,32 @@ let camInitialized = false;
 let currentBoomDist = 7.5;
 
 export function createCamera(canvas) {
-    // 0.08m near clip plane prevents near-plane wall slicing in tight caves
     const camera = new THREE.PerspectiveCamera(68, canvas.width / canvas.height, 0.08, 500);
     camera.position.set(0, 6, 10);
     return camera;
 }
 
-/**
- * Marches from safe origin toward desired camera position; returns safe non-clipping distance.
- */
+function isCameraPointClear(seed, x, y, z, margin = 1.05) {
+    const r = 0.35;
+    return (
+        getDensity(seed, x, y, z) >= margin &&
+        getDensity(seed, x + r, y, z) >= margin &&
+        getDensity(seed, x - r, y, z) >= margin &&
+        getDensity(seed, x, y + r, z) >= margin &&
+        getDensity(seed, x, y - r, z) >= margin &&
+        getDensity(seed, x, y, z + r) >= margin &&
+        getDensity(seed, x, y, z - r) >= margin
+    );
+}
+
 function resolveSafeCameraDistance(seed, ox, oy, oz, dirX, dirY, dirZ, maxDist) {
-    const step = 0.25;
-    const wallMargin = 0.45;
+    const step = 0.2;
     for (let d = step; d <= maxDist; d += step) {
         const px = ox + dirX * d;
         const py = oy + dirY * d;
         const pz = oz + dirZ * d;
-        if (getDensity(seed, px, py, pz) < wallMargin) {
-            return Math.max(0.35, d - step);
+        if (!isCameraPointClear(seed, px, py, pz, 1.05)) {
+            return Math.max(0.25, d - step);
         }
     }
     return maxDist;
@@ -55,17 +63,17 @@ export function updateCameraSystem(camera, registry, dt = 1 / 60) {
         let ey = camTarget.y;
         let ez = camTarget.z;
 
-        // Push eye point slightly away from rock walls if density is within 0.45m
-        if (getDensity(seed, ex, ey, ez) < 0.45) {
-            const eps = 0.3;
+        // Keep first-person camera lens at least 0.9m clear of Surface Nets triangles
+        if (!isCameraPointClear(seed, ex, ey, ez, 0.9)) {
+            const eps = 0.35;
             const gx = getDensity(seed, ex + eps, ey, ez) - getDensity(seed, ex - eps, ey, ez);
             const gy = getDensity(seed, ex, ey + eps, ez) - getDensity(seed, ex, ey - eps, ez);
             const gz = getDensity(seed, ex, ey, ez + eps) - getDensity(seed, ex, ey, ez - eps);
             const glen = Math.hypot(gx, gy, gz);
             if (glen > 1e-4) {
-                ex += (gx / glen) * 0.35;
-                ey += (gy / glen) * 0.35;
-                ez += (gz / glen) * 0.35;
+                ex += (gx / glen) * 0.45;
+                ey += (gy / glen) * 0.45;
+                ez += (gz / glen) * 0.45;
             }
         }
 
@@ -81,14 +89,13 @@ export function updateCameraSystem(camera, registry, dt = 1 / 60) {
         return;
     }
 
-    // Third-Person Over-the-Shoulder Orbit Camera with Terrain Spring-Arm Collision
+    // Third-Person Over-the-Shoulder Orbit Camera
     const shoulderOffset = 0.55;
     let tx = camTarget.x + Math.cos(yaw) * shoulderOffset;
     const ty = camTarget.y;
     let tz = camTarget.z - Math.sin(yaw) * shoulderOffset;
 
-    // Ensure shoulder pivot itself isn't inside a wall when hugging left/right rock faces
-    if (getDensity(seed, tx, ty, tz) < 0.35) {
+    if (!isCameraPointClear(seed, tx, ty, tz, 0.9)) {
         tx = camTarget.x;
         tz = camTarget.z;
     }
@@ -99,11 +106,10 @@ export function updateCameraSystem(camera, registry, dt = 1 / 60) {
     const dirZ = Math.cos(yaw) * cosP;
 
     const targetDist = resolveSafeCameraDistance(seed, tx, ty, tz, dirX, dirY, dirZ, registry.cameraDist);
-    // Snap inward immediately when hitting rock; ease smoothly back out when clear
     if (targetDist < currentBoomDist) {
         currentBoomDist = targetDist;
     } else {
-        currentBoomDist += (targetDist - currentBoomDist) * (1.0 - Math.exp(-12.0 * dt));
+        currentBoomDist += (targetDist - currentBoomDist) * (1.0 - Math.exp(-14.0 * dt));
     }
 
     camera.position.set(

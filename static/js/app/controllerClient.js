@@ -32,6 +32,41 @@ export function createInputState() {
     };
 }
 
+// export function initControllerSystem(viewportWrap, gameCanvas, registry) {
+//     const inp = registry.input;
+//     initVirtualPad(viewportWrap?.querySelector('#virtualPadLayer'), inp);
+
+//     window.addEventListener('keydown', (e) => {
+//         if (KEY_BINDINGS[e.code]) {
+//             if (e.code === 'Tab') e.preventDefault();
+//             inp.keyState[KEY_BINDINGS[e.code]] = true;
+//         }
+//     });
+//     window.addEventListener('keyup', (e) => {
+//         if (KEY_BINDINGS[e.code]) inp.keyState[KEY_BINDINGS[e.code]] = false;
+//     });
+
+//     let dragging = false;
+//     gameCanvas.addEventListener('mousedown', (e) => {
+//         if (e.button === 0) inp.mouseButtons.left = true;
+//         dragging = true;
+//     });
+//     window.addEventListener('mouseup', (e) => {
+//         if (e.button === 0) inp.mouseButtons.left = false;
+//         dragging = false;
+//     });
+//     window.addEventListener('mousemove', (e) => {
+//         if (!dragging) return;
+//         registry.cameraYaw -= e.movementX * 0.006;
+//         // Full vertical range: -1.35 rad (look up) to +1.35 rad (look down)
+//         registry.cameraPitch = Math.max(-1.35, Math.min(1.35, registry.cameraPitch + e.movementY * 0.006));
+//     });
+//     gameCanvas.addEventListener('wheel', (e) => {
+//         e.preventDefault();
+//         registry.cameraDist = Math.max(1.8, Math.min(35.0, registry.cameraDist + e.deltaY * 0.01));
+//     }, { passive: false });
+// }
+
 export function initControllerSystem(viewportWrap, gameCanvas, registry) {
     const inp = registry.input;
     initVirtualPad(viewportWrap?.querySelector('#virtualPadLayer'), inp);
@@ -46,21 +81,25 @@ export function initControllerSystem(viewportWrap, gameCanvas, registry) {
         if (KEY_BINDINGS[e.code]) inp.keyState[KEY_BINDINGS[e.code]] = false;
     });
 
-    let dragging = false;
+    // PC Pointer Lock: click canvas to lock/hide cursor; move mouse freely to look around
     gameCanvas.addEventListener('mousedown', (e) => {
+        if (document.pointerLockElement !== gameCanvas && gameCanvas.requestPointerLock) {
+            gameCanvas.requestPointerLock();
+            return; // First click locks cursor without accidentally swinging/firing
+        }
         if (e.button === 0) inp.mouseButtons.left = true;
-        dragging = true;
     });
+
     window.addEventListener('mouseup', (e) => {
         if (e.button === 0) inp.mouseButtons.left = false;
-        dragging = false;
     });
+
     window.addEventListener('mousemove', (e) => {
-        if (!dragging) return;
-        registry.cameraYaw -= e.movementX * 0.006;
-        // Full vertical range: -1.35 rad (look up) to +1.35 rad (look down)
-        registry.cameraPitch = Math.max(-1.35, Math.min(1.35, registry.cameraPitch + e.movementY * 0.006));
+        if (document.pointerLockElement !== gameCanvas) return;
+        registry.cameraYaw -= e.movementX * 0.0025;
+        registry.cameraPitch = Math.max(-1.35, Math.min(1.35, registry.cameraPitch + e.movementY * 0.0025));
     });
+
     gameCanvas.addEventListener('wheel', (e) => {
         e.preventDefault();
         registry.cameraDist = Math.max(1.8, Math.min(35.0, registry.cameraDist + e.deltaY * 0.01));

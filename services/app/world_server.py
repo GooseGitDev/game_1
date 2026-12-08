@@ -249,13 +249,27 @@ def find_spawn_y(seed: int, x: float, z: float) -> float:
 
 
 
-def is_capsule_clear(seed: int, x: float, foot_y: float, z: float) -> bool:
-    """Checks knees (+0.55m), chest (+1.1m), and head (+1.6m) are in open air."""
-    return (
-        get_mesh_density(seed, x, foot_y + 0.55, z) >= 0.0
-        and get_mesh_density(seed, x, foot_y + 1.10, z) >= 0.0
-        and get_mesh_density(seed, x, foot_y + 1.60, z) >= 0.0
-    )
+# def is_capsule_clear(seed: int, x: float, foot_y: float, z: float) -> bool:
+#     """Checks knees (+0.55m), chest (+1.1m), and head (+1.6m) are in open air."""
+#     return (
+#         get_mesh_density(seed, x, foot_y + 0.55, z) >= 0.0
+#         and get_mesh_density(seed, x, foot_y + 1.10, z) >= 0.0
+#         and get_mesh_density(seed, x, foot_y + 1.60, z) >= 0.0
+#     )
+
+def is_capsule_clear(seed: int, x: float, foot_y: float, z: float, radius: float = 0.35) -> bool:
+    """Checks 0.35m body cylinder (center + 4 cardinal edges) at knees, chest, and head."""
+    offsets = ((0.0, 0.0), (radius, 0.0), (-radius, 0.0), (0.0, radius), (0.0, -radius))
+    for ox, oz in offsets:
+        px, pz = x + ox, z + oz
+        if (
+            get_mesh_density(seed, px, foot_y + 0.55, pz) < 0.05
+            or get_mesh_density(seed, px, foot_y + 1.10, pz) < 0.05
+            or get_mesh_density(seed, px, foot_y + 1.60, pz) < 0.05
+        ):
+            return False
+    return True
+
 
 def find_floor_below(seed: int, x: float, start_y: float, z: float, max_scan: float = 2.5) -> float | None:
     """Scans downward from start_y up to max_scan meters for exact density=0 floor."""
