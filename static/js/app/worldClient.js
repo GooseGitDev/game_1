@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEBUG_CONFIG } from './debugClient.js';
 import { buildSurfaceNetsGeometry } from './isosurfaceClient.js';
+import { MeshBVH } from 'three-mesh-bvh';
 
 // export const CHUNK_SIZE = 16;   // 16m x 16m x 16m true 3D cubic chunks
 // export const VOXEL_SIZE = 1.0;  // 1.0m resolution (smooth curves & caves)
@@ -13,6 +14,14 @@ export const VIEW_RADIUS = 2;   // 120m x 120m active area
 export const VIEW_RADIUS_Y = 1; // 72m vertical window
 
 
+export function getActiveTerrainMeshes() {
+    const meshes = [];
+    for (const group of loadedChunks.values()) {
+        const m = group.getObjectByName('terrainMesh');
+        if (m) meshes.push(m);
+    }
+    return meshes;
+}
 
 export const CHUNK_PROP_POPULATION = {
     trees:  { min: 2, max: 11, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
@@ -174,24 +183,191 @@ export function getBaseSurfaceY(seed, x, z) {
 // }
 
 
-///version 4 of cave formation
+// ///version 4 of cave formation
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     // let d = y - surfY;
+//     let d = Math.max(-2.5, y - surfY);
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
+
+//     // Regional cave mask + diving tunnels (must match world_server.py identically)
+//     const caveRegion = Math.sin(x * 0.009 + s) * Math.cos(z * 0.009 - s);
+//     if (y < surfY + 1.0 && caveRegion > 0.25) {
+//         const w1 = Math.sin(x * 0.045 + y * 0.13 + Math.sin(z * 0.03 + s) * 1.6);
+//         const w2 = Math.cos(z * 0.045 - y * 0.12 + Math.cos(x * 0.03 - s) * 1.6);
+//         const tubeDist = Math.hypot(w1, w2);
+//         const tunnelRadius = 0.42 * Math.min(1.0, (caveRegion - 0.25) * 3.0);
+//         if (tubeDist < tunnelRadius) {
+//             const carve = (1.0 - tubeDist / tunnelRadius) * 10.0;
+//             d += carve;
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+
+// // ///version 5 of cave formation
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     let d = Math.max(-2.5, y - surfY);
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
+
+//     // Warped regional cave mask (must match world_server.py identically)
+//     const rx = x + Math.sin(z * 0.02 + s) * 28.0;
+//     const rz = z + Math.cos(x * 0.02 - s) * 28.0;
+//     const caveRegion = Math.sin(rx * 0.009 + s) * Math.cos(rz * 0.009 - s);
+
+//     if (y < surfY + 1.0 && caveRegion > 0.22) {
+//         // 1. Multi-octave 3D domain warp to bend straight tubes into organic tunnels
+//         const wx =
+//             x +
+//             Math.sin(y * 0.055 + z * 0.032 + s) * 11.0 +
+//             Math.cos(z * 0.085 - y * 0.04 + s * 1.3) * 4.5;
+//         const wy =
+//             y +
+//             Math.cos(x * 0.045 + z * 0.045 - s) * 6.5 +
+//             Math.sin(x * 0.09 - z * 0.07 + s * 0.7) * 2.5;
+//         const wz =
+//             z +
+//             Math.cos(y * 0.055 + x * 0.032 - s) * 11.0 +
+//             Math.sin(x * 0.085 + y * 0.04 - s * 1.7) * 4.5;
+
+//         // 2. Orthogonal warped waves (Perlin worms / spaghetti caves)
+//         const w1 = Math.sin(wx * 0.042 + wy * 0.065 + s);
+//         const w2 = Math.cos(wz * 0.042 - wy * 0.058 - s * 1.1);
+//         const tubeDist = Math.hypot(w1, w2);
+
+//         // 3. Modulate radius along the path for chambers & tight bottlenecks
+//         const sizeMod = 0.65 + 0.55 * Math.sin(wx * 0.025 - wz * 0.028 + wy * 0.03 + s);
+//         const regionFade = Math.min(1.0, (caveRegion - 0.22) * 3.5);
+//         const tunnelRadius = 0.44 * sizeMod * regionFade;
+
+//         if (tubeDist < tunnelRadius) {
+//             // 4. High-frequency roughness so walls/floors aren't smooth cylinders
+//             const roughness =
+//                 Math.sin(x * 0.23 + z * 0.19 + s) * Math.cos(y * 0.27 - s) * 0.28;
+//             const profile = 1.0 - tubeDist / tunnelRadius;
+//             const carve = profile * profile * 11.0 + roughness * profile * 4.0;
+//             if (carve > 0.0) {
+//                 d += carve;
+//             }
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+// ///version 6 of cave formation
 export function getDensity(seed, x, y, z) {
     const surfY = getBaseSurfaceY(seed, x, z);
-    // let d = y - surfY;
     let d = Math.max(-2.5, y - surfY);
 
     const s = seed * 0.017;
     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
 
-    // Regional cave mask + diving tunnels (must match world_server.py identically)
-    const caveRegion = Math.sin(x * 0.009 + s) * Math.cos(z * 0.009 - s);
-    if (y < surfY + 1.0 && caveRegion > 0.25) {
-        const w1 = Math.sin(x * 0.045 + y * 0.13 + Math.sin(z * 0.03 + s) * 1.6);
-        const w2 = Math.cos(z * 0.045 - y * 0.12 + Math.cos(x * 0.03 - s) * 1.6);
-        const tubeDist = Math.hypot(w1, w2);
-        const tunnelRadius = 0.42 * Math.min(1.0, (caveRegion - 0.25) * 3.0);
-        if (tubeDist < tunnelRadius) {
-            const carve = (1.0 - tubeDist / tunnelRadius) * 10.0;
+    // Surface entrance mask: keeps most caves hidden underground for digging,
+    // while opening rare natural cave mouths at specific spots
+    const entranceMask = Math.sin(x * 0.013 + s * 2.1) * Math.cos(z * 0.013 - s * 1.7);
+    const maxY = entranceMask > 0.68 ? surfY + 1.5 : surfY - 4.5;
+
+    if (y < maxY) {
+        // 1. Strong 3D domain warp so paths twist, turn, and change pitch unpredictably
+        const wx =
+            x +
+            Math.sin(y * 0.048 + z * 0.031 + s) * 15.0 +
+            Math.cos(z * 0.095 - y * 0.052 + s * 1.3) * 5.5;
+        const wy =
+            y +
+            Math.cos(x * 0.041 + z * 0.044 - s) * 8.5 +
+            Math.sin(x * 0.088 - z * 0.073 + s * 0.7) * 3.2;
+        const wz =
+            z +
+            Math.cos(y * 0.048 + x * 0.031 - s) * 15.0 +
+            Math.sin(x * 0.095 + y * 0.052 - s * 1.7) * 5.5;
+
+        // High-frequency rock roughness for jagged walls and natural floors
+        const roughness =
+            Math.sin(x * 0.22 + z * 0.19 + s) * Math.cos(y * 0.26 - s) * 0.35 +
+            Math.sin(x * 0.47 - y * 0.41 + z * 0.38) * 0.15;
+
+        let carve = 0.0;
+
+        // 2. WORM A: Primary winding tunnels (changes shape/width along path)
+        const a1 = Math.sin(wx * 0.038 + wy * 0.062 + s);
+        const a2 = Math.cos(wz * 0.038 - wy * 0.054 - s * 1.1);
+        const distA = Math.hypot(a1, a2);
+        const modA = 0.55 + 0.65 * Math.sin(wx * 0.022 - wz * 0.027 + wy * 0.035 + s);
+        const radA = 0.36 * modA;
+        if (distA < radA) {
+            const p = 1.0 - distA / radA;
+            carve = Math.max(carve, p * p * 11.5 + roughness * p * 4.5);
+        }
+
+        // 3. WORM B: Secondary branching tunnels at an offset angle (creates junctions/forks)
+        const b1 = Math.sin(wx * 0.046 - wz * 0.024 + wy * 0.045 + s * 2.3);
+        const b2 = Math.cos(wz * 0.046 + wx * 0.024 - wy * 0.052 + s * 1.9);
+        const distB = Math.hypot(b1, b2);
+        const modB = 0.45 + 0.65 * Math.cos(wx * 0.031 + wz * 0.021 - wy * 0.028 - s);
+        const radB = 0.31 * modB;
+        if (distB < radB) {
+            const p = 1.0 - distB / radB;
+            carve = Math.max(carve, p * p * 10.5 + roughness * p * 4.0);
+        }
+
+        // 4. TUMBLING CAVERNS: Large hollowed-out rooms deeper underground
+        if (y < surfY - 10.0) {
+            const chamberField =
+                Math.sin(wx * 0.021 + s * 0.8) *
+                Math.cos(wy * 0.032 - s * 1.2) *
+                Math.sin(wz * 0.021 + s * 1.5);
+            if (chamberField > 0.42) {
+                const p = (chamberField - 0.42) / 0.58;
+                carve = Math.max(carve, p * 16.0 + roughness * 3.5);
+            }
+        }
+
+        if (carve > 0.0) {
             d += carve;
         }
     }
@@ -218,14 +394,53 @@ export function getDensity(seed, x, y, z) {
 }
 
 
-export function initWorldScene(scene) {
-    scene.background = new THREE.Color(0x0b0e14);
-    scene.fog = new THREE.FogExp2(0x0b0e14, 0.014);
+// export function initWorldScene(scene) {
+//     scene.background = new THREE.Color(0x0b0e14);
+//     scene.fog = new THREE.FogExp2(0x0b0e14, 0.014);
 
-    scene.add(new THREE.HemisphereLight(0xddeeff, 0x223322, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff5e4, 1.4);
-    sun.position.set(40, 80, 30);
-    scene.add(sun);
+//     scene.add(new THREE.HemisphereLight(0xddeeff, 0x223322, 1.1));
+//     const sun = new THREE.DirectionalLight(0xfff5e4, 1.4);
+//     sun.position.set(40, 80, 30);
+//     scene.add(sun);
+
+//     originAxesGroup = new THREE.Group();
+//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 10, 0.2, 0, 0xff4d6d));
+//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 0, 10.2, 0, 0x80ed99));
+//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 0, 0.2, -10, 0x00ffcc));
+//     originAxesGroup.visible = DEBUG_CONFIG.enabled;
+//     scene.add(originAxesGroup);
+// }
+
+
+
+export let AMBIENT_LIGHT_SCALE = 1.0; // Adjustable ambient slider variable (0.0 -> 2.0)
+
+let sunLight = null;
+let hemiLight = null;
+let skyDome = null;
+
+const DAY_SKY = new THREE.Color(0x6ba4d9);
+const DUSK_SKY = new THREE.Color(0xd96b43);
+const NIGHT_SKY = new THREE.Color(0x05070c);
+const CAVE_SKY = new THREE.Color(0x020305);
+const workColor = new THREE.Color();
+
+export function initWorldScene(scene) {
+    scene.background = NIGHT_SKY.clone();
+    scene.fog = new THREE.FogExp2(0x05070c, 0.014);
+
+    hemiLight = new THREE.HemisphereLight(0x88aacc, 0x1a221a, 0.25);
+    scene.add(hemiLight);
+
+    sunLight = new THREE.DirectionalLight(0xfff5e4, 1.6);
+    sunLight.position.set(40, 80, 30);
+    scene.add(sunLight);
+
+    skyDome = new THREE.Mesh(
+        new THREE.SphereGeometry(320, 16, 12),
+        new THREE.MeshBasicMaterial({ color: DAY_SKY, side: THREE.BackSide, fog: false })
+    );
+    scene.add(skyDome);
 
     originAxesGroup = new THREE.Group();
     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 10, 0.2, 0, 0xff4d6d));
@@ -234,6 +449,54 @@ export function initWorldScene(scene) {
     originAxesGroup.visible = DEBUG_CONFIG.enabled;
     scene.add(originAxesGroup);
 }
+
+export function updateDayNightLighting(scene, camera, registry) {
+    if (!sunLight || !hemiLight) return;
+
+    const t = registry.worldTime ?? 0.28;
+    const sunAngle = (t - 0.25) * Math.PI * 2;
+    const sunElev = Math.sin(sunAngle);
+
+    sunLight.position.set(
+        camera.position.x + Math.cos(sunAngle) * 90,
+        camera.position.y + sunElev * 90,
+        camera.position.z + 35
+    );
+    sunLight.target.position.copy(camera.position);
+    sunLight.target.updateMatrixWorld();
+
+    if (sunElev > 0.15) {
+        const dayFactor = Math.min(1, (sunElev - 0.15) / 0.35);
+        workColor.copy(DUSK_SKY).lerp(DAY_SKY, dayFactor);
+    } else if (sunElev > -0.15) {
+        const duskFactor = (sunElev + 0.15) / 0.30;
+        workColor.copy(NIGHT_SKY).lerp(DUSK_SKY, duskFactor);
+    } else {
+        workColor.copy(NIGHT_SKY);
+    }
+
+    const surfY = getBaseSurfaceY(registry.seed, camera.position.x, camera.position.z);
+    const depthUnderground = Math.max(0, surfY - camera.position.y);
+    const caveExposure = Math.max(0.0, 1.0 - depthUnderground / 6.0);
+
+    workColor.lerp(CAVE_SKY, 1.0 - caveExposure);
+    scene.background.copy(workColor);
+    scene.fog.color.copy(workColor);
+    if (skyDome) skyDome.material.color.copy(workColor);
+
+    const daySunIntensity = Math.max(0, sunElev) * 1.65 * caveExposure;
+    const moonIntensity = sunElev < 0 ? Math.min(0.18, -sunElev * 0.18) * caveExposure : 0;
+    sunLight.intensity = daySunIntensity + moonIntensity;
+    sunLight.color.setHex(sunElev >= -0.05 ? 0xfff3dc : 0x6b8cce);
+
+    const baseAmbient = (0.04 + Math.max(0, sunElev) * 0.22) * AMBIENT_LIGHT_SCALE;
+    hemiLight.intensity = baseAmbient * (0.15 + 0.85 * caveExposure);
+}
+
+
+
+
+
 
 function makeAxisLine(x1, y1, z1, x2, y2, z2, colorHex) {
     const geom = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)]);
@@ -456,23 +719,118 @@ export function applyTerrainEdit(edit) {
 
 
 
+// export function updateWorldChunks(scene, camera, registry) {
+//     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
+
+//     // 1. Immediately rebuild any chunks modified by live pickaxe sculpting
+//     if (dirtyChunkKeys.size > 0) {
+//         for (const key of Array.from(dirtyChunkKeys)) {
+//             dirtyChunkKeys.delete(key);
+//             const oldGroup = loadedChunks.get(key);
+//             if (oldGroup) {
+//                 scene.remove(oldGroup);
+//                 oldGroup.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
+//             }
+//             const [cx, cy, cz] = key.split(':').map(Number);
+//             const newGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+//             scene.add(newGroup);
+//             loadedChunks.set(key, newGroup);
+//             chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+//         }
+//     }
+
+//     // 2. Stream chunks around player focal point
+//     const lid = registry.localId;
+//     const focusX = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
+//     const focusY = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
+//     const focusZ = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : camera.position.z;
+
+//     const centerCx = Math.floor(focusX / CHUNK_SIZE);
+//     const centerCy = Math.floor(focusY / CHUNK_SIZE);
+//     const centerCz = Math.floor(focusZ / CHUNK_SIZE);
+
+//     const needed = new Set();
+//     const pendingBuilds = [];
+
+//     for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
+//         for (let dy = -VIEW_RADIUS_Y; dy <= VIEW_RADIUS_Y; dy++) {
+//             for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
+//                 const cx = centerCx + dx;
+//                 const cy = centerCy + dy;
+//                 const cz = centerCz + dz;
+//                 const key = `${cx}:${cy}:${cz}`;
+//                 needed.add(key);
+
+//                 if (!loadedChunks.has(key)) {
+//                     const distSq = dx * dx + dy * dy + dz * dz;
+//                     pendingBuilds.push({ cx, cy, cz, key, distSq });
+//                 }
+//             }
+//         }
+//     }
+
+//     pendingBuilds.sort((a, b) => a.distSq - b.distSq);
+//     const maxPerFrame = 2;
+//     for (let i = 0; i < Math.min(maxPerFrame, pendingBuilds.length); i++) {
+//         const { cx, cy, cz, key } = pendingBuilds[i];
+//         const chunkGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+//         scene.add(chunkGroup);
+//         loadedChunks.set(key, chunkGroup);
+//         chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+//     }
+
+//     for (const [key, group] of loadedChunks.entries()) {
+//         if (!needed.has(key)) {
+//             scene.remove(group);
+//             group.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
+//             loadedChunks.delete(key);
+//             chunkPropData.delete(key);
+//         } else {
+//             const dbg = group.getObjectByName('debugChunkVisuals');
+//             if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
+//         }
+//     }
+// }
+
 export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
 
-    // 1. Immediately rebuild any chunks modified by live pickaxe sculpting
+    // 1. Rebuild dirty sculpted chunks budgeted at 1 per frame (closest to player first) so spam-digging never stutters
     if (dirtyChunkKeys.size > 0) {
-        for (const key of Array.from(dirtyChunkKeys)) {
-            dirtyChunkKeys.delete(key);
-            const oldGroup = loadedChunks.get(key);
+        const lid = registry.localId;
+        const px = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
+        const py = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
+        const pz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : camera.position.z;
+
+        let bestKey = null;
+        let bestDistSq = Infinity;
+        for (const key of dirtyChunkKeys) {
+            const [cx, cy, cz] = key.split(':').map(Number);
+            const wx = (cx + 0.5) * CHUNK_SIZE;
+            const wy = (cy + 0.5) * CHUNK_SIZE;
+            const wz = (cz + 0.5) * CHUNK_SIZE;
+            const dSq = (wx - px) ** 2 + (wy - py) ** 2 + (wz - pz) ** 2;
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestKey = key;
+            }
+        }
+
+        if (bestKey) {
+            dirtyChunkKeys.delete(bestKey);
+            const oldGroup = loadedChunks.get(bestKey);
             if (oldGroup) {
                 scene.remove(oldGroup);
                 oldGroup.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
             }
-            const [cx, cy, cz] = key.split(':').map(Number);
+            const [cx, cy, cz] = bestKey.split(':').map(Number);
             const newGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
             scene.add(newGroup);
-            loadedChunks.set(key, newGroup);
-            chunkPropData.set(key, generateChunkProps3D(registry.seed, cx, cy, cz));
+            loadedChunks.set(bestKey, newGroup);
+            // Only re-evaluate surface props if the edited chunk is near the surface
+            if (cy >= 0) {
+                chunkPropData.set(bestKey, generateChunkProps3D(registry.seed, cx, cy, cz));
+            }
         }
     }
 
@@ -529,6 +887,7 @@ export function updateWorldChunks(scene, camera, registry) {
     }
 }
 
+
 function buildTerrainChunk3D(seed, cx, cy, cz) {
     const group = new THREE.Group();
     const startX = cx * CHUNK_SIZE;
@@ -546,12 +905,29 @@ function buildTerrainChunk3D(seed, cx, cy, cz) {
     );
 
 
+    // if (geom) {
+    //     const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+    //         color: cy < 0 ? 0x454952 : 0x3b5238,
+    //         flatShading: true,
+    //         roughness: 0.9,
+    //         side: THREE.DoubleSide
+    //     }));
+    //     mesh.name = 'terrainMesh';
+    //     mesh.updateMatrixWorld();
+    //     group.add(mesh);
+
+
     if (geom) {
+        geom.boundsTree = new MeshBVH(geom);
+
         const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
             color: cy < 0 ? 0x454952 : 0x3b5238,
             flatShading: true,
-            roughness: 0.9
+            roughness: 0.9,
+            side: THREE.DoubleSide
         }));
+        mesh.name = 'terrainMesh';
+        mesh.updateMatrixWorld();
         group.add(mesh);
 
         const debugGroup = new THREE.Group();
@@ -578,3 +954,31 @@ function buildTerrainChunk3D(seed, cx, cy, cz) {
 
     return group;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

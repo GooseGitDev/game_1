@@ -1,45 +1,36 @@
+
 import * as THREE from 'three';
-import { getDensity } from './worldClient.js';
+import { getActiveTerrainMeshes } from './worldClient.js';
 
 const camTarget = new THREE.Vector3();
 let camInitialized = false;
 let currentBoomDist = 7.5;
 
+const raycaster = new THREE.Raycaster();
+const rayOrigin = new THREE.Vector3();
+const rayDir = new THREE.Vector3();
+
 export function createCamera(canvas) {
-    const camera = new THREE.PerspectiveCamera(68, canvas.width / canvas.height, 0.08, 500);
+    const camera = new THREE.PerspectiveCamera(68, canvas.width / canvas.height, 0.04, 500);
     camera.position.set(0, 6, 10);
     return camera;
 }
 
-function isCameraPointClear(seed, x, y, z, margin = 1.05) {
-    const r = 0.35;
-    return (
-        getDensity(seed, x, y, z) >= margin &&
-        getDensity(seed, x + r, y, z) >= margin &&
-        getDensity(seed, x - r, y, z) >= margin &&
-        getDensity(seed, x, y + r, z) >= margin &&
-        getDensity(seed, x, y - r, z) >= margin &&
-        getDensity(seed, x, y, z + r) >= margin &&
-        getDensity(seed, x, y, z - r) >= margin
-    );
-}
-
-function resolveSafeCameraDistance(seed, ox, oy, oz, dirX, dirY, dirZ, maxDist) {
-    const step = 0.2;
-    for (let d = step; d <= maxDist; d += step) {
-        const px = ox + dirX * d;
-        const py = oy + dirY * d;
-        const pz = oz + dirZ * d;
-        if (!isCameraPointClear(seed, px, py, pz, 1.05)) {
-            return Math.max(0.25, d - step);
-        }
+function raycastCenterBoom(origin, dir, maxDist, terrainMeshes) {
+    if (terrainMeshes.length === 0) return maxDist;
+    raycaster.set(origin, dir);
+    raycaster.near = 0.02;
+    raycaster.far = maxDist + 0.35;
+    const hits = raycaster.intersectObjects(terrainMeshes, false);
+    if (hits.length > 0) {
+        return Math.max(0.25, hits[0].distance - 0.25);
     }
     return maxDist;
 }
 
 export function updateCameraSystem(camera, registry, dt = 1 / 60) {
     const lid = registry.localId;
-    const eyeHeight = registry.firstPerson ? 1.62 : 1.45;
+    const eyeHeight = registry.firstPerson ? 1.60 : 1.45;
     const px = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
     const py = lid && registry.posY[lid] !== undefined ? registry.posY[lid] + eyeHeight : eyeHeight;
     const pz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
@@ -48,7 +39,7 @@ export function updateCameraSystem(camera, registry, dt = 1 / 60) {
         camTarget.set(px, py, pz);
         camInitialized = true;
     } else {
-        const blend = 1.0 - Math.exp(-26.0 * dt);
+        const blend = 1.0 - Math.exp(-30.0 * dt);
         camTarget.x += (px - camTarget.x) * blend;
         camTarget.y += (py - camTarget.y) * blend;
         camTarget.z += (pz - camTarget.z) * blend;
@@ -56,66 +47,217 @@ export function updateCameraSystem(camera, registry, dt = 1 / 60) {
 
     const yaw = registry.cameraYaw;
     const pitch = registry.cameraPitch;
-    const seed = registry.seed;
+    const terrainMeshes = getActiveTerrainMeshes();
 
+    // --- 1. FIRST-PERSON MODE ---
     if (registry.firstPerson) {
-        let ex = camTarget.x;
-        let ey = camTarget.y;
-        let ez = camTarget.z;
-
-        // Keep first-person camera lens at least 0.9m clear of Surface Nets triangles
-        if (!isCameraPointClear(seed, ex, ey, ez, 0.9)) {
-            const eps = 0.35;
-            const gx = getDensity(seed, ex + eps, ey, ez) - getDensity(seed, ex - eps, ey, ez);
-            const gy = getDensity(seed, ex, ey + eps, ez) - getDensity(seed, ex, ey - eps, ez);
-            const gz = getDensity(seed, ex, ey, ez + eps) - getDensity(seed, ex, ey, ez - eps);
-            const glen = Math.hypot(gx, gy, gz);
-            if (glen > 1e-4) {
-                ex += (gx / glen) * 0.45;
-                ey += (gy / glen) * 0.45;
-                ez += (gz / glen) * 0.45;
-            }
-        }
-
-        camera.position.set(ex, ey, ez);
+        camera.position.copy(camTarget);
         const lookDist = 10.0;
         const horiz = Math.cos(pitch) * lookDist;
         const vert = -Math.sin(pitch) * lookDist;
         camera.lookAt(
-            ex - Math.sin(yaw) * horiz,
-            ey + vert,
-            ez - Math.cos(yaw) * horiz
+            camTarget.x - Math.sin(yaw) * horiz,
+            camTarget.y + vert,
+            camTarget.z - Math.cos(yaw) * horiz
         );
         return;
     }
 
-    // Third-Person Over-the-Shoulder Orbit Camera
+    // --- 2. THIRD-PERSON OVER-THE-SHOULDER MODE (Single Center Ray Boom) ---
+    rayOrigin.set(camTarget.x, camTarget.y, camTarget.z);
     const shoulderOffset = 0.55;
-    let tx = camTarget.x + Math.cos(yaw) * shoulderOffset;
-    const ty = camTarget.y;
-    let tz = camTarget.z - Math.sin(yaw) * shoulderOffset;
+    rayDir.set(Math.cos(yaw), 0, -Math.sin(yaw));
 
-    if (!isCameraPointClear(seed, tx, ty, tz, 0.9)) {
-        tx = camTarget.x;
-        tz = camTarget.z;
-    }
+    const safeShoulder = raycastCenterBoom(rayOrigin, rayDir, shoulderOffset, terrainMeshes);
+    const tx = camTarget.x + rayDir.x * safeShoulder;
+    const ty = camTarget.y;
+    const tz = camTarget.z + rayDir.z * safeShoulder;
 
     const cosP = Math.cos(pitch);
-    const dirX = Math.sin(yaw) * cosP;
-    const dirY = Math.sin(pitch);
-    const dirZ = Math.cos(yaw) * cosP;
+    rayOrigin.set(tx, ty, tz);
+    rayDir.set(Math.sin(yaw) * cosP, Math.sin(pitch), Math.cos(yaw) * cosP).normalize();
 
-    const targetDist = resolveSafeCameraDistance(seed, tx, ty, tz, dirX, dirY, dirZ, registry.cameraDist);
+    const targetDist = raycastCenterBoom(rayOrigin, rayDir, registry.cameraDist, terrainMeshes);
     if (targetDist < currentBoomDist) {
         currentBoomDist = targetDist;
     } else {
-        currentBoomDist += (targetDist - currentBoomDist) * (1.0 - Math.exp(-14.0 * dt));
+        currentBoomDist += (targetDist - currentBoomDist) * (1.0 - Math.exp(-16.0 * dt));
     }
 
     camera.position.set(
-        tx + dirX * currentBoomDist,
-        ty + dirY * currentBoomDist,
-        tz + dirZ * currentBoomDist
+        tx + rayDir.x * currentBoomDist,
+        ty + rayDir.y * currentBoomDist,
+        tz + rayDir.z * currentBoomDist
     );
     camera.lookAt(tx, ty, tz);
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// import * as THREE from 'three';
+// import { getActiveTerrainMeshes } from './worldClient.js';
+
+// const camTarget = new THREE.Vector3();
+// let camInitialized = false;
+// let currentBoomDist = 7.5;
+
+// const raycaster = new THREE.Raycaster();
+// const rayOrigin = new THREE.Vector3();
+// const rayDir = new THREE.Vector3();
+// const testOrigin = new THREE.Vector3();
+// const UP_VEC = new THREE.Vector3(0, 1, 0);
+
+// const FP_HORIZ_WHISKERS = [
+//     new THREE.Vector3(1, 0, 0),   new THREE.Vector3(-1, 0, 0),
+//     new THREE.Vector3(0, 0, 1),   new THREE.Vector3(0, 0, -1),
+//     new THREE.Vector3(0.7, 0, 0.7).normalize(),   new THREE.Vector3(-0.7, 0, 0.7).normalize(),
+//     new THREE.Vector3(0.7, 0, -0.7).normalize(),  new THREE.Vector3(-0.7, 0, -0.7).normalize()
+// ];
+
+// const BOOM_OFFSETS = new Float32Array([
+//     0, 0, 0,
+//     0.25, 0, 0,
+//     -0.25, 0, 0,
+//     0, 0.25, 0,
+//     0, -0.25, 0
+// ]);
+
+// export function createCamera(canvas) {
+//     const camera = new THREE.PerspectiveCamera(68, canvas.width / canvas.height, 0.04, 500);
+//     camera.position.set(0, 6, 10);
+//     return camera;
+// }
+
+// function raycastBoomSafeDist(origin, dir, maxDist, terrainMeshes) {
+//     if (terrainMeshes.length === 0) return maxDist;
+//     let safest = maxDist;
+
+//     for (let i = 0; i < BOOM_OFFSETS.length; i += 3) {
+//         testOrigin.set(origin.x + BOOM_OFFSETS[i], origin.y + BOOM_OFFSETS[i + 1], origin.z + BOOM_OFFSETS[i + 2]);
+//         raycaster.set(testOrigin, dir);
+//         raycaster.near = 0.01;
+//         raycaster.far = maxDist + 0.6;
+//         const hits = raycaster.intersectObjects(terrainMeshes, false);
+//         if (hits.length > 0) {
+//             const safe = Math.max(0.2, hits[0].distance - 0.55);
+//             if (safe < safest) safest = safe;
+//         }
+//     }
+//     return safest;
+// }
+
+// export function updateCameraSystem(camera, registry, dt = 1 / 60) {
+//     const lid = registry.localId;
+//     // Anchor at chest height (1.15m) so ray origin is always safely inside open air
+//     const chestHeight = 1.15;
+//     const px = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
+//     const py = lid && registry.posY[lid] !== undefined ? registry.posY[lid] + chestHeight : chestHeight;
+//     const pz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
+
+//     if (!camInitialized || Math.hypot(px - camTarget.x, pz - camTarget.z) > 6.0) {
+//         camTarget.set(px, py, pz);
+//         camInitialized = true;
+//     } else {
+//         const blend = 1.0 - Math.exp(-26.0 * dt);
+//         camTarget.x += (px - camTarget.x) * blend;
+//         camTarget.y += (py - camTarget.y) * blend;
+//         camTarget.z += (pz - camTarget.z) * blend;
+//     }
+
+//     const yaw = registry.cameraYaw;
+//     const pitch = registry.cameraPitch;
+//     const terrainMeshes = getActiveTerrainMeshes();
+
+//     // --- 1. FIRST-PERSON MODE (Chest-to-Eye Ceiling Duck + Horizontal Clearance) ---
+//     if (registry.firstPerson) {
+//         const eyePos = camTarget.clone();
+
+//         // 1a. Push horizontally away from walls at chest height BEFORE raising to eyes
+//         const wallClearance = 0.48;
+//         for (const wDir of FP_HORIZ_WHISKERS) {
+//             raycaster.set(eyePos, wDir);
+//             raycaster.near = 0.005;
+//             raycaster.far = wallClearance;
+//             const hits = raycaster.intersectObjects(terrainMeshes, false);
+//             if (hits.length > 0) {
+//                 eyePos.addScaledVector(wDir, -(wallClearance - hits[0].distance));
+//             }
+//         }
+
+//         // 1b. Raycast straight up from safe chest point (+0.47m to reach 1.62m eye height; ducks under ceilings)
+//         let eyeOffset = 0.47;
+//         raycaster.set(eyePos, UP_VEC);
+//         raycaster.near = 0.005;
+//         raycaster.far = eyeOffset + 0.25;
+//         const ceilHits = raycaster.intersectObjects(terrainMeshes, false);
+//         if (ceilHits.length > 0) {
+//             eyeOffset = Math.max(0.05, ceilHits[0].distance - 0.25);
+//         }
+//         eyePos.y += eyeOffset;
+
+//         // 1c. Final horizontal clearance pass at eye height
+//         for (const wDir of FP_HORIZ_WHISKERS) {
+//             raycaster.set(eyePos, wDir);
+//             raycaster.near = 0.005;
+//             raycaster.far = wallClearance;
+//             const hits = raycaster.intersectObjects(terrainMeshes, false);
+//             if (hits.length > 0) {
+//                 eyePos.addScaledVector(wDir, -(wallClearance - hits[0].distance));
+//             }
+//         }
+
+//         camera.position.copy(eyePos);
+//         const lookDist = 10.0;
+//         const horiz = Math.cos(pitch) * lookDist;
+//         const vert = -Math.sin(pitch) * lookDist;
+//         camera.lookAt(
+//             eyePos.x - Math.sin(yaw) * horiz,
+//             eyePos.y + vert,
+//             eyePos.z - Math.cos(yaw) * horiz
+//         );
+//         return;
+//     }
+
+//     // --- 2. THIRD-PERSON OVER-THE-SHOULDER MODE ---
+//     const pivotY = camTarget.y + 0.30; // 1.45m shoulder height
+//     rayOrigin.set(camTarget.x, pivotY, camTarget.z);
+//     const shoulderOffset = 0.55;
+//     rayDir.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+//     const safeShoulder = raycastBoomSafeDist(rayOrigin, rayDir, shoulderOffset, terrainMeshes);
+//     const tx = camTarget.x + rayDir.x * safeShoulder;
+//     const ty = pivotY;
+//     const tz = camTarget.z + rayDir.z * safeShoulder;
+
+//     const cosP = Math.cos(pitch);
+//     rayOrigin.set(tx, ty, tz);
+//     rayDir.set(Math.sin(yaw) * cosP, Math.sin(pitch), Math.cos(yaw) * cosP).normalize();
+
+//     const targetDist = raycastBoomSafeDist(rayOrigin, rayDir, registry.cameraDist, terrainMeshes);
+//     if (targetDist < currentBoomDist) {
+//         currentBoomDist = targetDist;
+//     } else {
+//         currentBoomDist += (targetDist - currentBoomDist) * (1.0 - Math.exp(-14.0 * dt));
+//     }
+
+//     camera.position.set(
+//         tx + rayDir.x * currentBoomDist,
+//         ty + rayDir.y * currentBoomDist,
+//         tz + rayDir.z * currentBoomDist
+//     );
+//     camera.lookAt(tx, ty, tz);
+// }

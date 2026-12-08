@@ -124,26 +124,180 @@ def get_base_surface_y(seed: int, x: float, z: float) -> float:
 #     return d
 
 
-# #### version 4 of cave formation
+# # #### version 4 of cave formation
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     surf_y = get_base_surface_y(seed, x, z)
+#     # d = y - surf_y
+#     d = max(-2.5, y - surf_y)
+
+
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
+
+#     # Regional cave mask: restricts caves to natural karst/mountain zones (~150m scale)
+#     cave_region = math.sin(x * 0.009 + s) * math.cos(z * 0.009 - s)
+#     if y < surf_y + 1.0 and cave_region > 0.25:
+#         # Coupled (x, y, z) waves pitch tunnels downward so they dive deep underground
+#         w1 = math.sin(x * 0.045 + y * 0.13 + math.sin(z * 0.03 + s) * 1.6)
+#         w2 = math.cos(z * 0.045 - y * 0.12 + math.cos(x * 0.03 - s) * 1.6)
+#         tube_dist = math.hypot(w1, w2)
+#         tunnel_radius = 0.42 * min(1.0, (cave_region - 0.25) * 3.0)
+#         if tube_dist < tunnel_radius:
+#             carve = (1.0 - (tube_dist / tunnel_radius)) * 10.0
+#             d += carve
+
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+#     return d
+
+# # # #### version 5 of cave formation
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     surf_y = get_base_surface_y(seed, x, z)
+#     d = max(-2.5, y - surf_y)
+
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
+
+#     # Warped regional cave mask so cave zones aren't a uniform grid
+#     rx = x + math.sin(z * 0.02 + s) * 28.0
+#     rz = z + math.cos(x * 0.02 - s) * 28.0
+#     cave_region = math.sin(rx * 0.009 + s) * math.cos(rz * 0.009 - s)
+
+#     if y < surf_y + 1.0 and cave_region > 0.22:
+#         # 1. Multi-octave 3D domain warp to bend straight tubes into organic tunnels
+#         wx = (
+#             x
+#             + math.sin(y * 0.055 + z * 0.032 + s) * 11.0
+#             + math.cos(z * 0.085 - y * 0.04 + s * 1.3) * 4.5
+#         )
+#         wy = (
+#             y
+#             + math.cos(x * 0.045 + z * 0.045 - s) * 6.5
+#             + math.sin(x * 0.09 - z * 0.07 + s * 0.7) * 2.5
+#         )
+#         wz = (
+#             z
+#             + math.cos(y * 0.055 + x * 0.032 - s) * 11.0
+#             + math.sin(x * 0.085 + y * 0.04 - s * 1.7) * 4.5
+#         )
+
+#         # 2. Orthogonal warped waves (Perlin worms / spaghetti caves)
+#         w1 = math.sin(wx * 0.042 + wy * 0.065 + s)
+#         w2 = math.cos(wz * 0.042 - wy * 0.058 - s * 1.1)
+#         tube_dist = math.hypot(w1, w2)
+
+#         # 3. Modulate radius along the path for chambers & tight bottlenecks
+#         size_mod = 0.65 + 0.55 * math.sin(wx * 0.025 - wz * 0.028 + wy * 0.03 + s)
+#         region_fade = min(1.0, (cave_region - 0.22) * 3.5)
+#         tunnel_radius = 0.44 * size_mod * region_fade
+
+#         if tube_dist < tunnel_radius:
+#             # 4. High-frequency roughness so walls/floors aren't smooth cylinders
+#             roughness = (
+#                 math.sin(x * 0.23 + z * 0.19 + s) * math.cos(y * 0.27 - s) * 0.28
+#             )
+#             profile = 1.0 - (tube_dist / tunnel_radius)
+#             carve = (profile * profile * 11.0) + (roughness * profile * 4.0)
+#             if carve > 0.0:
+#                 d += carve
+
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+#     return d
+
+
+# # # #### version 6 of cave formation
 def get_density(seed: int, x: float, y: float, z: float) -> float:
     surf_y = get_base_surface_y(seed, x, z)
-    # d = y - surf_y
     d = max(-2.5, y - surf_y)
-
 
     s = seed * 0.017
     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
 
-    # Regional cave mask: restricts caves to natural karst/mountain zones (~150m scale)
-    cave_region = math.sin(x * 0.009 + s) * math.cos(z * 0.009 - s)
-    if y < surf_y + 1.0 and cave_region > 0.25:
-        # Coupled (x, y, z) waves pitch tunnels downward so they dive deep underground
-        w1 = math.sin(x * 0.045 + y * 0.13 + math.sin(z * 0.03 + s) * 1.6)
-        w2 = math.cos(z * 0.045 - y * 0.12 + math.cos(x * 0.03 - s) * 1.6)
-        tube_dist = math.hypot(w1, w2)
-        tunnel_radius = 0.42 * min(1.0, (cave_region - 0.25) * 3.0)
-        if tube_dist < tunnel_radius:
-            carve = (1.0 - (tube_dist / tunnel_radius)) * 10.0
+    # Surface entrance mask: keeps most caves hidden underground for digging,
+    # while opening rare natural cave mouths at specific spots
+    entrance_mask = math.sin(x * 0.013 + s * 2.1) * math.cos(z * 0.013 - s * 1.7)
+    max_y = surf_y + 1.5 if entrance_mask > 0.68 else surf_y - 4.5
+
+    if y < max_y:
+        # 1. Strong 3D domain warp so paths twist, turn, and change pitch unpredictably
+        wx = (
+            x
+            + math.sin(y * 0.048 + z * 0.031 + s) * 15.0
+            + math.cos(z * 0.095 - y * 0.052 + s * 1.3) * 5.5
+        )
+        wy = (
+            y
+            + math.cos(x * 0.041 + z * 0.044 - s) * 8.5
+            + math.sin(x * 0.088 - z * 0.073 + s * 0.7) * 3.2
+        )
+        wz = (
+            z
+            + math.cos(y * 0.048 + x * 0.031 - s) * 15.0
+            + math.sin(x * 0.095 + y * 0.052 - s * 1.7) * 5.5
+        )
+
+        # High-frequency rock roughness for jagged walls and natural floors
+        roughness = (
+            math.sin(x * 0.22 + z * 0.19 + s) * math.cos(y * 0.26 - s) * 0.35
+            + math.sin(x * 0.47 - y * 0.41 + z * 0.38) * 0.15
+        )
+
+        carve = 0.0
+
+        # 2. WORM A: Primary winding tunnels (changes shape/width along path)
+        a1 = math.sin(wx * 0.038 + wy * 0.062 + s)
+        a2 = math.cos(wz * 0.038 - wy * 0.054 - s * 1.1)
+        dist_a = math.hypot(a1, a2)
+        mod_a = 0.55 + 0.65 * math.sin(wx * 0.022 - wz * 0.027 + wy * 0.035 + s)
+        rad_a = 0.36 * mod_a
+        if dist_a < rad_a:
+            p = 1.0 - (dist_a / rad_a)
+            carve = max(carve, (p * p * 11.5) + (roughness * p * 4.5))
+
+        # 3. WORM B: Secondary branching tunnels at an offset angle (creates junctions/forks)
+        b1 = math.sin((wx * 0.046 - wz * 0.024) + wy * 0.045 + s * 2.3)
+        b2 = math.cos((wz * 0.046 + wx * 0.024) - wy * 0.052 + s * 1.9)
+        dist_b = math.hypot(b1, b2)
+        mod_b = 0.45 + 0.65 * math.cos(wx * 0.031 + wz * 0.021 - wy * 0.028 - s)
+        rad_b = 0.31 * mod_b
+        if dist_b < rad_b:
+            p = 1.0 - (dist_b / rad_b)
+            carve = max(carve, (p * p * 10.5) + (roughness * p * 4.0))
+
+        # 4. TUMBLING CAVERNS: Large hollowed-out rooms deeper underground
+        if y < surf_y - 10.0:
+            chamber_field = (
+                math.sin(wx * 0.021 + s * 0.8)
+                * math.cos(wy * 0.032 - s * 1.2)
+                * math.sin(wz * 0.021 + s * 1.5)
+            )
+            # Threshold controls how rare/large the giant rooms are (lower = bigger/more frequent)
+            if chamber_field > 0.42:
+                p = (chamber_field - 0.42) / 0.58
+                carve = max(carve, (p * 16.0) + (roughness * 3.5))
+
+        if carve > 0.0:
             d += carve
 
     cx, cy, cz = get_chunk_coords_3d(x, y, z)
@@ -159,8 +313,6 @@ def get_density(seed: int, x: float, y: float, z: float) -> float:
                         falloff = 1.0 - (dist / ed["r"])
                         d += ed["strength"] * (falloff * falloff)
     return d
-
-
 
 def get_mesh_density(seed: int, x: float, y: float, z: float) -> float:
     """Trilinearly interpolates the 1.5m voxel grid corners so server feet match the visual mesh 1:1."""
@@ -257,19 +409,31 @@ def find_spawn_y(seed: int, x: float, z: float) -> float:
 #         and get_mesh_density(seed, x, foot_y + 1.60, z) >= 0.0
 #     )
 
-def is_capsule_clear(seed: int, x: float, foot_y: float, z: float, radius: float = 0.35) -> bool:
-    """Checks 0.35m body cylinder (center + 4 cardinal edges) at knees, chest, and head."""
+# def is_capsule_clear(seed: int, x: float, foot_y: float, z: float, radius: float = 0.35) -> bool:
+#     """Checks 0.35m body cylinder (center + 4 cardinal edges) at knees, chest, and head."""
+#     offsets = ((0.0, 0.0), (radius, 0.0), (-radius, 0.0), (0.0, radius), (0.0, -radius))
+#     for ox, oz in offsets:
+#         px, pz = x + ox, z + oz
+#         if (
+#             get_mesh_density(seed, px, foot_y + 0.55, pz) < 0.05
+#             or get_mesh_density(seed, px, foot_y + 1.10, pz) < 0.05
+#             or get_mesh_density(seed, px, foot_y + 1.60, pz) < 0.05
+#         ):
+#             return False
+#     return True
+
+def is_capsule_clear(seed: int, x: float, foot_y: float, z: float, radius: float = 0.28) -> bool:
+    """Sleek 0.28m body cylinder: glides freely through tunnels without snagging on terrain bumps."""
     offsets = ((0.0, 0.0), (radius, 0.0), (-radius, 0.0), (0.0, radius), (0.0, -radius))
     for ox, oz in offsets:
         px, pz = x + ox, z + oz
         if (
-            get_mesh_density(seed, px, foot_y + 0.55, pz) < 0.05
-            or get_mesh_density(seed, px, foot_y + 1.10, pz) < 0.05
-            or get_mesh_density(seed, px, foot_y + 1.60, pz) < 0.05
+            get_mesh_density(seed, px, foot_y + 0.55, pz) < 0.0
+            or get_mesh_density(seed, px, foot_y + 1.10, pz) < 0.0
+            or get_mesh_density(seed, px, foot_y + 1.55, pz) < 0.0
         ):
             return False
     return True
-
 
 def find_floor_below(seed: int, x: float, start_y: float, z: float, max_scan: float = 2.5) -> float | None:
     """Scans downward from start_y up to max_scan meters for exact density=0 floor."""
