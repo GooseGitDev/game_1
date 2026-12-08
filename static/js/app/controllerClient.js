@@ -24,8 +24,8 @@ export function createInputState() {
     return {
         moveX: 0, moveZ: 0, sprint: false,
         buttons: {},
-        events: { interactTap: false, interactHold: false, dropHold: false, fireTrigger: false },
-        _holdTimers: { triangle: 0, square: 0, firePrev: false },
+        events: { interactTap: false, interactHold: false, dropHold: false, fireTrigger: false, toggleView: false },
+        _holdTimers: { triangle: 0, square: 0, firePrev: false, r3Prev: false },
         _holdFired: { triangle: false, square: false },
         keyState: {}, mouseButtons: {},
         touchLeftStick: { x: 0, y: 0 }, touchRightStick: { x: 0, y: 0 }, touchButtons: {}
@@ -132,6 +132,13 @@ export function pollControllerSystem(registry, dt) {
     const fireNow = Boolean(inp.mouseButtons.left || inp.buttons.r2);
     inp.events.fireTrigger = fireNow && !inp._holdFired.firePrev;
     inp._holdFired.firePrev = fireNow;
+
+    const r3Now = Boolean(inp.buttons.r3);
+    inp.events.toggleView = r3Now && !inp._holdTimers.r3Prev;
+    inp._holdTimers.r3Prev = r3Now;
+    if (inp.events.toggleView) {
+        registry.firstPerson = !registry.firstPerson;
+    }
 
     syncVirtualPadVisuals(inp.buttons);
 }

@@ -50,6 +50,10 @@ async def on_message(registry: dict, websocket: WebSocket, raw_text: str):
     elif msg_type == "FIRE":
         await handle_fire(registry, eid, packet.get("origin"), packet.get("dir"))
 
+    elif msg_type == "REQUEST_EDITS":
+        all_edits = [ed for ed_list in terrain_edits.values() for ed in ed_list]
+        await websocket.send_json({"type": "SYNC_EDITS", "edits": all_edits})
+
     elif msg_type == "PING":
         await websocket.send_json({"type": "PONG", "t": packet.get("t", 0)})
 
@@ -274,7 +278,9 @@ async def broadcast_state(registry: dict):
             ent["owner"] = registry["owner_id"][eid]
         entities[str(eid)] = ent
 
-    payload = json.dumps({"type": "STATE", "entities": entities})
+    # payload = json.dumps({"type": "STATE", "entities": entities})
+    total_edits = sum(len(v) for v in terrain_edits.values())
+    payload = json.dumps({"type": "STATE", "editCount": total_edits, "entities": entities})
     for ws in list(registry["ws_to_id"].keys()):
         try:
             await ws.send_text(payload)

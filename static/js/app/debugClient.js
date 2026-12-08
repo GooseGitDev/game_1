@@ -1,9 +1,8 @@
-// static/js/app/debugClient.js (Crosshair, Aim ID, Shot Hit/Miss Telemetry & 3D Bolt Tracers)
 import * as THREE from 'three';
-import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
+import { CHUNK_SIZE, VIEW_RADIUS, getAppliedEditCount } from './worldClient.js';
 
 export const DEBUG_CONFIG = {
-    enabled: true,
+    enabled: false, // Off by default; press F3 to toggle 3D debug visuals & HUD
     toggleKey: 'F3'
 };
 
@@ -30,7 +29,7 @@ function projectToScreen(x, y, z, camera, canvas) {
 export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
     debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
 
-    // Always draw subtle center aim reticle so player can aim even when F3 HUD is hidden
+    // Subtle center aim reticle remains active even when F3 debug HUD is off
     const cxMid = debugCanvas.width * 0.5;
     const cyMid = debugCanvas.height * 0.5;
     debugCtx.strokeStyle = registry.aimTarget ? '#ffd166' : 'rgba(255,255,255,0.45)';
@@ -44,15 +43,17 @@ export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
     debugCtx.save();
     debugCtx.font = '11px monospace';
 
-    // 1. Aim Raycast Target ID readout right beside reticle
+    // 1. Aim target readout beside reticle
     if (registry.aimTarget) {
         const t = registry.aimTarget;
-        const label = t.itemType ? `ITEM #${t.id}: ${t.itemType} (${t.dist.toFixed(1)}m) [Tap E: Stow | Hold E: Equip]` : `ENTITY #${t.id} (${t.dist.toFixed(1)}m)`;
+        const label = t.itemType
+            ? `ITEM #${t.id}: ${t.itemType} (${t.dist.toFixed(1)}m) [Tap E: Stow | Hold E: Equip]`
+            : `ENTITY #${t.id} (${t.dist.toFixed(1)}m)`;
         debugCtx.fillStyle = '#ffd166';
         debugCtx.fillText(label, cxMid + 12, cyMid + 4);
     }
 
-    // 2. Shot Bolt Tracers (1.5s lifetime)
+    // 2. Shot tracers
     const now = performance.now();
     registry.shotTracers = registry.shotTracers.filter(tr => tr.expires > now);
     for (const tr of registry.shotTracers) {
@@ -68,8 +69,9 @@ export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
         }
     }
 
-    // 3. Entity floating labels (indicating [CULLED] if outside camera chunk radius)
+    // 3. Entity floating labels
     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+    const camCy = Math.floor(camera.position.y / CHUNK_SIZE);
     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
 
     for (const id of Object.keys(registry.posX)) {
@@ -77,7 +79,8 @@ export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
         const x = registry.posX[id];
         const y = registry.posY[id];
         const z = registry.posZ[id];
-        const inRange = Math.abs(Math.floor(x / CHUNK_SIZE) - camCx) <= VIEW_RADIUS && Math.abs(Math.floor(z / CHUNK_SIZE) - camCz) <= VIEW_RADIUS;
+        const inRange = Math.abs(Math.floor(x / CHUNK_SIZE) - camCx) <= VIEW_RADIUS &&
+            Math.abs(Math.floor(z / CHUNK_SIZE) - camCz) <= VIEW_RADIUS;
 
         const scr = projectToScreen(x, y + (registry.kind[id] === 'item' ? 0.45 : 2.0), z, camera, debugCanvas);
         if (scr) {
@@ -87,31 +90,28 @@ export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
         }
     }
 
-    // 4. Top-left telemetry HUD
+    // 4. Top-left 3D Volumetric & GPU Telemetry HUD
     const lid = registry.localId;
+    const lx = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : 0;
+    const ly = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : 0;
+    const lz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : 0;
+    const pCx = Math.floor(lx / CHUNK_SIZE);
+    const pCy = Math.floor(ly / CHUNK_SIZE);
+    const pCz = Math.floor(lz / CHUNK_SIZE);
+
     const heldId = lid ? registry.heldItem[lid] : null;
     const invCount = lid && registry.inventory[lid] ? registry.inventory[lid].length : 0;
-    const shotInfo = registry.lastShot
-        ? (registry.lastShot.hitId ? `HIT #${registry.lastShot.hitId} @ ${registry.lastShot.dist}m` : `MISS (${registry.lastShot.dist}m)`)
-        : 'None';
+    const rs = registry.renderStats || { drawCalls: 0, triangles: 0, instancedProps: 0, culledObjects: 0 };
 
-    const rs = registry.renderStats || { drawCalls: 0, triangles: 0, instancedTrees: 0, culledObjects: 0 };
     const lines = [
         `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
-        `GPU: ${rs.drawCalls} DrawCalls | ${rs.triangles} Tris | ${rs.instancedProps} InstTrees | ${rs.culledObjects} Culled`,
-        `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
-        `Last Shot: ${shotInfo} | Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop`
+        `GPU: ${rs.drawCalls} DrawCalls | ${rs.triangles} Tris | ${rs.instancedProps} InstProps | ${rs.culledObjects} Culled`,
+        `Player XYZ: (${lx.toFixed(1)}, ${ly.toFixed(1)}, ${lz.toFixed(1)}) | Chunk3D: [${pCx}, ${pCy}, ${pCz}]`,
+        `Sculpt Edits: ${getAppliedEditCount()} | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`
     ];
 
-    // const lines = [
-    //     `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
-    //     `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
-    //     `Last Shot: ${shotInfo}`,
-    //     `Controls: Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop | Click/R2=Fire`
-    // ];
-
     debugCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-    debugCtx.fillRect(8, 8, 435, lines.length * 16 + 8);
+    debugCtx.fillRect(8, 8, 490, lines.length * 16 + 8);
     debugCtx.fillStyle = '#00ffcc';
     lines.forEach((line, i) => debugCtx.fillText(line, 14, 22 + i * 16));
 

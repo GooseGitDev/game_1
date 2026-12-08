@@ -385,8 +385,49 @@ const dirtyChunkKeys = new Set();
 //     }
 // }
 
+// export function applyTerrainEdit(edit) {
+//     if (!edit) return;
+//     const cx = Math.floor(edit.x / CHUNK_SIZE);
+//     const cy = Math.floor(edit.y / CHUNK_SIZE);
+//     const cz = Math.floor(edit.z / CHUNK_SIZE);
+//     const key = `${cx}:${cy}:${cz}`;
+
+//     if (!clientTerrainEdits.has(key)) clientTerrainEdits.set(key, []);
+//     clientTerrainEdits.get(key).push(edit);
+
+//     // Only rebuild chunks whose padded voxel grid actually intersects the brush sphere
+//     const pad = edit.r + VOXEL_SIZE * 2;
+//     const minCx = Math.floor((edit.x - pad) / CHUNK_SIZE);
+//     const maxCx = Math.floor((edit.x + pad) / CHUNK_SIZE);
+//     const minCy = Math.floor((edit.y - pad) / CHUNK_SIZE);
+//     const maxCy = Math.floor((edit.y + pad) / CHUNK_SIZE);
+//     const minCz = Math.floor((edit.z - pad) / CHUNK_SIZE);
+//     const maxCz = Math.floor((edit.z + pad) / CHUNK_SIZE);
+
+//     for (let ix = minCx; ix <= maxCx; ix++) {
+//         for (let iy = minCy; iy <= maxCy; iy++) {
+//             for (let iz = minCz; iz <= maxCz; iz++) {
+//                 const nKey = `${ix}:${iy}:${iz}`;
+//                 if (loadedChunks.has(nKey)) dirtyChunkKeys.add(nKey);
+//             }
+//         }
+//     }
+// }
+
+
+const appliedEditIds = new Set();
+
+export function getAppliedEditCount() {
+    return appliedEditIds.size;
+}
+
 export function applyTerrainEdit(edit) {
     if (!edit) return;
+    if (edit.id !== undefined) {
+        if (appliedEditIds.has(edit.id)) return;
+        appliedEditIds.add(edit.id);
+    }
+
     const cx = Math.floor(edit.x / CHUNK_SIZE);
     const cy = Math.floor(edit.y / CHUNK_SIZE);
     const cz = Math.floor(edit.z / CHUNK_SIZE);
@@ -395,7 +436,6 @@ export function applyTerrainEdit(edit) {
     if (!clientTerrainEdits.has(key)) clientTerrainEdits.set(key, []);
     clientTerrainEdits.get(key).push(edit);
 
-    // Only rebuild chunks whose padded voxel grid actually intersects the brush sphere
     const pad = edit.r + VOXEL_SIZE * 2;
     const minCx = Math.floor((edit.x - pad) / CHUNK_SIZE);
     const maxCx = Math.floor((edit.x + pad) / CHUNK_SIZE);
@@ -413,6 +453,8 @@ export function applyTerrainEdit(edit) {
         }
     }
 }
+
+
 
 export function updateWorldChunks(scene, camera, registry) {
     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;

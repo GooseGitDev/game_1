@@ -412,8 +412,12 @@ def solve_character_move(
         vy = 0.0
         grounded = True
     elif get_mesh_density(seed, x, y - 0.05, z) < 0.0:
-        # Safety net: feet are touching/slightly inside solid ground, snap cleanly to surface
-        y = find_spawn_y(seed, x, z)
+        # Local step-up inside current tunnel/slope (never teleport to overworld surface)
+        for i in range(1, 7):
+            test_y = y + i * 0.2
+            if get_mesh_density(seed, x, test_y, z) >= 0.0:
+                y = round(test_y, 4)
+                break
         vy = 0.0
         grounded = True
     else:
@@ -441,9 +445,20 @@ def raycast_terrain_hit(seed: int, origin: list[float], direction: list[float], 
             return (round(px, 2), round(py, 2), round(pz, 2))
     return None
 
+
+_next_edit_id = 1
 def add_terrain_edit(x: float, y: float, z: float, radius: float = 2.4, strength: float = 3.6) -> dict:
+    global _next_edit_id
     cx, cy, cz = get_chunk_coords_3d(x, y, z)
     key = f"{cx}:{cy}:{cz}"
-    edit = {"x": round(x, 2), "y": round(y, 2), "z": round(z, 2), "r": radius, "strength": strength}
+    edit = {
+        "id": _next_edit_id,
+        "x": round(x, 2),
+        "y": round(y, 2),
+        "z": round(z, 2),
+        "r": radius,
+        "strength": strength,
+    }
+    _next_edit_id += 1
     terrain_edits.setdefault(key, []).append(edit)
     return edit

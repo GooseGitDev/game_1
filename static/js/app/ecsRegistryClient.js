@@ -28,6 +28,7 @@ export function createRegistry() {
         cameraYaw: 0,
         cameraPitch: 0.35,
         cameraDist: 7.5,
+        firstPerson: false,
         lastSentPacket: ""
     };
 }

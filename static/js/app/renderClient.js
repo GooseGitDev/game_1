@@ -343,6 +343,7 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         //     animateCharacterPrefab(mesh, speed, timeSec, registry.heldItem[id] !== null);
         // }
         if (kind === 'character') {
+            mesh.visible = inFrustum && !(registry.firstPerson && id === registry.localId);
             const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
             const heldId = registry.heldItem[id];
             const heldType = heldId !== null ? registry.itemType[String(heldId)] : null;

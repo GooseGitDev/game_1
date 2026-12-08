@@ -1,5 +1,5 @@
 import { applyServerSnapshot } from './ecsRegistryClient.js';
-import { applyTerrainEdit } from './worldClient.js';
+import { applyTerrainEdit, getAppliedEditCount } from './worldClient.js';
 
 let socket = null;
 let pingInterval = null;
@@ -39,8 +39,15 @@ export function connectSocket(registry) {
             if (Array.isArray(data.edits)) {
                 for (const ed of data.edits) applyTerrainEdit(ed);
             }
+        } else if (data.type === "SYNC_EDITS") {
+            if (Array.isArray(data.edits)) {
+                for (const ed of data.edits) applyTerrainEdit(ed);
+            }
         } else if (data.type === "STATE") {
             applyServerSnapshot(registry, data.entities);
+            if (typeof data.editCount === "number" && data.editCount > getAppliedEditCount()) {
+                socket.send(JSON.stringify({ type: "REQUEST_EDITS" }));
+            }
         } else if (data.type === "SWING") {
             registry.activeSwings[String(data.actorId)] = performance.now();
             if (data.edit) applyTerrainEdit(data.edit);
@@ -96,24 +103,6 @@ export function sendNetworkActions(registry, aimRay) {
         socket.send(JSON.stringify({ type: "FIRE", origin: aimRay.origin, dir: aimRay.dir }));
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
