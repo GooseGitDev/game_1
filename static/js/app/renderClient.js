@@ -369,6 +369,288 @@ export function resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, 
 
 
 
+// export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
+//     if (!propPools.trees) initPropPools(scene);
+
+//     cullCamera.copy(camera);
+//     cullCamera.fov = camera.fov * FRUSTUM_CULL_FOV_SCALE;
+//     cullCamera.updateProjectionMatrix();
+//     cullCamera.updateMatrixWorld();
+
+//     projScreenMatrix.multiplyMatrices(cullCamera.projectionMatrix, cullCamera.matrixWorldInverse);
+//     frustum.setFromProjectionMatrix(projScreenMatrix);
+
+//     const chunkLists = Array.from(getActiveChunkProps().values());
+//     let culledCount = 0;
+//     culledCount += updatePropGroupPool(propPools.trees, chunkLists, 'trees');
+//     culledCount += updatePropGroupPool(propPools.rocks, chunkLists, 'rocks');
+//     culledCount += updatePropGroupPool(propPools.bushes, chunkLists, 'bushes');
+
+//     const activeIds = new Set(Object.keys(registry.posX));
+//     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+//     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
+
+//     for (const [id, mesh] of entityMeshes.entries()) {
+//         if (!activeIds.has(id)) {
+//             if (mesh.parent) mesh.parent.remove(mesh);
+//             entityMeshes.delete(id);
+//         }
+//     }
+
+//     const blend = 1.0 - Math.exp(-22.0 * (1 / 60));
+
+//     for (const id of activeIds) {
+//         const kind = registry.kind[id];
+//         let mesh = entityMeshes.get(id);
+//         if (!mesh) {
+//             if (kind === 'item') {
+//                 const itype = registry.itemType[id];
+//                 if (itype === 'pickaxe') mesh = createPickaxePrefab();
+//                 else if (itype === 'torch') mesh = createTorchPrefab();
+//                 else mesh = createCrossbowPrefab();
+//             } else {
+//                 mesh = createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
+//             }
+//             scene.add(mesh);
+//             entityMeshes.set(id, mesh);
+//         }
+
+//         if (kind === 'item') {
+//             if (mesh.userData.torchLight) {
+//                 mesh.userData.torchLight.intensity = 2.4 + Math.sin(timeSec * 14.0 + Number(id)) * 0.35;
+//             }
+
+//             const istate = registry.itemState[id];
+//             const ownerId = String(registry.ownerId[id]);
+//             if (istate === 'equipped' && entityMeshes.has(ownerId)) {
+//                 const socket = entityMeshes.get(ownerId).userData.rig?.rightHandSocket;
+//                 if (socket && mesh.parent !== socket) {
+//                     socket.add(mesh);
+//                     if (registry.itemType[id] === 'pickaxe') {
+//                         mesh.position.set(0, -0.02, -0.18);
+//                         mesh.rotation.set(-Math.PI / 2, 0, 0);
+//                     } else {
+//                         mesh.position.set(0, -0.05, 0);
+//                         mesh.rotation.set(-Math.PI / 2, 0, 0);
+//                     }
+//                 }
+//                 mesh.visible = entityMeshes.get(ownerId).visible;
+//                 continue;
+//             } else if (istate === 'equipped_left' && entityMeshes.has(ownerId)) {
+//                 const socket = entityMeshes.get(ownerId).userData.rig?.leftHandSocket;
+//                 if (socket && mesh.parent !== socket) {
+//                     socket.add(mesh);
+//                     mesh.position.set(0, -0.04, -0.04);
+//                     mesh.rotation.set(-0.45, 0, 0);
+//                 }
+//                 // Keep torch visible even in first-person so its flame lights the tunnel
+//                 mesh.visible = true;
+//                 continue;
+//             } else if (istate === 'inventory') {
+//                 mesh.visible = false;
+//                 continue;
+//             } else if (mesh.parent !== scene) {
+//                 scene.add(mesh);
+//                 mesh.rotation.set(0, 0, 0);
+//                 mesh.userData.spawned = false;
+//             }
+//         }
+
+//         const ex = registry.posX[id];
+//         const ey = registry.posY[id];
+//         const ez = registry.posZ[id];
+//         const inChunkRange = (registry.layer[id] === registry.activeLayer) &&
+//             (Math.abs(Math.floor(ex / CHUNK_SIZE) - camCx) <= VIEW_RADIUS) &&
+//             (Math.abs(Math.floor(ez / CHUNK_SIZE) - camCz) <= VIEW_RADIUS);
+
+//         testSphere.center.set(ex, ey + 0.9, ez);
+//         testSphere.radius = 1.3;
+//         const inFrustum = inChunkRange && frustum.intersectsSphere(testSphere);
+
+//         mesh.visible = inFrustum;
+//         if (!inFrustum) {
+//             culledCount++;
+//             continue;
+//         }
+
+//         if (!mesh.userData.spawned || Math.hypot(ex - mesh.position.x, ez - mesh.position.z) > 6.0) {
+//             mesh.position.set(ex, ey, ez);
+//             mesh.userData.spawned = true;
+//         } else {
+//             mesh.position.x += (ex - mesh.position.x) * blend;
+//             mesh.position.y += (ey - mesh.position.y) * blend;
+//             mesh.position.z += (ez - mesh.position.z) * blend;
+//         }
+//         mesh.rotation.y = registry.yaw[id] || 0;
+
+//         if (kind === 'character') {
+//             mesh.visible = inFrustum && !(registry.firstPerson && id === registry.localId);
+//             const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
+//             const heldId = registry.heldItem[id];
+//             const heldType = heldId !== null ? registry.itemType[String(heldId)] : null;
+//             const swingStart = registry.activeSwings?.[id] || 0;
+//             const swingElapsed = (performance.now() - swingStart) / 1000;
+//             const swingProgress = swingStart > 0 && swingElapsed < 0.42 ? swingElapsed / 0.42 : 0;
+//             const hasTorch = Boolean(registry.leftHand[id]);
+//             animateCharacterPrefab(mesh, speed, timeSec, heldType, swingProgress, hasTorch);
+//         }
+//     }
+
+//     renderer.render(scene, camera);
+
+//     registry.renderStats = {
+//         drawCalls: renderer.info.render.calls,
+//         triangles: renderer.info.render.triangles,
+//         instancedProps: propPools.trees.count + propPools.rocks.count + propPools.bushes.count,
+//         culledObjects: culledCount
+//     };
+// }
+
+
+// export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
+//     if (!propPools.trees) initPropPools(scene);
+
+//     cullCamera.copy(camera);
+//     cullCamera.fov = camera.fov * FRUSTUM_CULL_FOV_SCALE;
+//     cullCamera.updateProjectionMatrix();
+//     cullCamera.updateMatrixWorld();
+
+//     projScreenMatrix.multiplyMatrices(cullCamera.projectionMatrix, cullCamera.matrixWorldInverse);
+//     frustum.setFromProjectionMatrix(projScreenMatrix);
+
+//     const chunkLists = Array.from(getActiveChunkProps().values());
+//     let culledCount = 0;
+//     culledCount += updatePropGroupPool(propPools.trees, chunkLists, 'trees');
+//     culledCount += updatePropGroupPool(propPools.rocks, chunkLists, 'rocks');
+//     culledCount += updatePropGroupPool(propPools.bushes, chunkLists, 'bushes');
+
+//     const activeIds = new Set(Object.keys(registry.posX));
+//     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+//     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
+
+//     for (const [id, mesh] of entityMeshes.entries()) {
+//         if (!activeIds.has(id)) {
+//             if (mesh.parent) mesh.parent.remove(mesh);
+//             entityMeshes.delete(id);
+//         }
+//     }
+
+//     const blend = 1.0 - Math.exp(-22.0 * (1 / 60));
+
+//     for (const id of activeIds) {
+//         const kind = registry.kind[id];
+//         let mesh = entityMeshes.get(id);
+//         if (!mesh) {
+//             if (kind === 'item') {
+//                 const itype = registry.itemType[id];
+//                 if (itype === 'pickaxe') mesh = createPickaxePrefab();
+//                 else if (itype === 'torch') mesh = createTorchPrefab();
+//                 else mesh = createCrossbowPrefab();
+//             } else {
+//                 mesh = createCharacterPrefab(registry.race[id], registry.bodyType[id], registry.skinTone[id]);
+//             }
+//             scene.add(mesh);
+//             entityMeshes.set(id, mesh);
+//         }
+
+//         if (kind === 'item') {
+//             if (mesh.userData.torchLight) {
+//                 mesh.userData.torchLight.intensity = 2.4 + Math.sin(timeSec * 14.0 + Number(id)) * 0.35;
+//             }
+
+//             const istate = registry.itemState[id];
+//             const ownerId = String(registry.ownerId[id]);
+//             if (istate === 'equipped' && entityMeshes.has(ownerId)) {
+//                 const socket = entityMeshes.get(ownerId).userData.rig?.rightHandSocket;
+//                 if (socket && mesh.parent !== socket) {
+//                     socket.add(mesh);
+//                     if (registry.itemType[id] === 'pickaxe') {
+//                         mesh.position.set(0, -0.02, -0.18);
+//                         mesh.rotation.set(-Math.PI / 2, 0, 0);
+//                     } else {
+//                         mesh.position.set(0, -0.05, 0);
+//                         mesh.rotation.set(-Math.PI / 2, 0, 0);
+//                     }
+//                 }
+//                 mesh.visible = entityMeshes.get(ownerId).visible;
+//                 continue;
+//             } else if (istate === 'equipped_left' && entityMeshes.has(ownerId)) {
+//                 const socket = entityMeshes.get(ownerId).userData.rig?.leftHandSocket;
+//                 if (socket && mesh.parent !== socket) {
+//                     socket.add(mesh);
+//                     mesh.position.set(0, -0.04, -0.04);
+//                     mesh.rotation.set(-0.45, 0, 0);
+//                 }
+//                 mesh.visible = entityMeshes.get(ownerId).visible;
+//                 continue;
+//             } else if (istate === 'inventory') {
+//                 mesh.visible = false;
+//                 continue;
+//             } else if (mesh.parent !== scene) {
+//                 scene.add(mesh);
+//                 mesh.rotation.set(0, 0, 0);
+//                 mesh.userData.spawned = false;
+//             }
+//         }
+
+//         const ex = registry.posX[id];
+//         const ey = registry.posY[id];
+//         const ez = registry.posZ[id];
+//         const inChunkRange = (registry.layer[id] === registry.activeLayer) &&
+//             (Math.abs(Math.floor(ex / CHUNK_SIZE) - camCx) <= VIEW_RADIUS) &&
+//             (Math.abs(Math.floor(ez / CHUNK_SIZE) - camCz) <= VIEW_RADIUS);
+
+//         testSphere.center.set(ex, ey + 0.9, ez);
+//         testSphere.radius = 1.3;
+//         const inFrustum = inChunkRange && frustum.intersectsSphere(testSphere);
+
+//         mesh.visible = inFrustum;
+//         if (!inFrustum) {
+//             culledCount++;
+//             continue;
+//         }
+
+//         if (!mesh.userData.spawned || Math.hypot(ex - mesh.position.x, ez - mesh.position.z) > 6.0) {
+//             mesh.position.set(ex, ey, ez);
+//             mesh.userData.spawned = true;
+//         } else {
+//             mesh.position.x += (ex - mesh.position.x) * blend;
+//             mesh.position.y += (ey - mesh.position.y) * blend;
+//             mesh.position.z += (ez - mesh.position.z) * blend;
+//         }
+//         mesh.rotation.y = registry.yaw[id] || 0;
+
+//         if (kind === 'character') {
+//             const isLocalFP = (registry.firstPerson && id === registry.localId);
+//             if (mesh.userData.rig?.head) {
+//                 mesh.userData.rig.head.visible = !isLocalFP;
+//             }
+
+//             const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
+//             const heldId = registry.heldItem[id];
+//             const heldType = heldId !== null ? registry.itemType[String(heldId)] : null;
+//             const swingStart = registry.activeSwings?.[id] || 0;
+//             const swingElapsed = (performance.now() - swingStart) / 1000;
+//             const swingProgress = swingStart > 0 && swingElapsed < 0.42 ? swingElapsed / 0.42 : 0;
+//             const hasTorch = Boolean(registry.leftHand[id]);
+//             const neckYaw = id === registry.localId ? (registry.freeLookYaw || 0) : 0;
+//             const neckPitch = id === registry.localId ? (registry.freeLookPitch || 0) : 0;
+//             animateCharacterPrefab(mesh, speed, timeSec, heldType, swingProgress, hasTorch, neckYaw, neckPitch);
+//         }
+//     }
+
+//     renderer.render(scene, camera);
+
+//     registry.renderStats = {
+//         drawCalls: renderer.info.render.calls,
+//         triangles: renderer.info.render.triangles,
+//         instancedProps: propPools.trees.count + propPools.rocks.count + propPools.bushes.count,
+//         culledObjects: culledCount
+//     };
+// }
+
+
+
 export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec) {
     if (!propPools.trees) initPropPools(scene);
 
@@ -443,8 +725,7 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
                     mesh.position.set(0, -0.04, -0.04);
                     mesh.rotation.set(-0.45, 0, 0);
                 }
-                // Keep torch visible even in first-person so its flame lights the tunnel
-                mesh.visible = true;
+                mesh.visible = entityMeshes.get(ownerId).visible;
                 continue;
             } else if (istate === 'inventory') {
                 mesh.visible = false;
@@ -484,7 +765,11 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         mesh.rotation.y = registry.yaw[id] || 0;
 
         if (kind === 'character') {
-            mesh.visible = inFrustum && !(registry.firstPerson && id === registry.localId);
+            const isLocalFP = (registry.firstPerson && id === registry.localId);
+            if (mesh.userData.rig?.head) {
+                mesh.userData.rig.head.visible = !isLocalFP;
+            }
+
             const speed = Math.hypot(registry.velX[id] || 0, registry.velZ[id] || 0);
             const heldId = registry.heldItem[id];
             const heldType = heldId !== null ? registry.itemType[String(heldId)] : null;
@@ -492,7 +777,9 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
             const swingElapsed = (performance.now() - swingStart) / 1000;
             const swingProgress = swingStart > 0 && swingElapsed < 0.42 ? swingElapsed / 0.42 : 0;
             const hasTorch = Boolean(registry.leftHand[id]);
-            animateCharacterPrefab(mesh, speed, timeSec, heldType, swingProgress, hasTorch);
+            const neckYaw = id === registry.localId ? (registry.freeLookYaw || 0) : (registry.neckYaw[id] || 0);
+            const neckPitch = id === registry.localId ? (registry.freeLookPitch || 0) : (registry.neckPitch[id] || 0);
+            animateCharacterPrefab(mesh, speed, timeSec, heldType, swingProgress, hasTorch, neckYaw, neckPitch);
         }
     }
 
@@ -505,3 +792,20 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         culledObjects: culledCount
     };
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

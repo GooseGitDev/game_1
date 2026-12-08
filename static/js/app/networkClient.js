@@ -71,6 +71,48 @@ export function connectSocket(registry) {
     };
 }
 
+// export function sendNetworkActions(registry, aimRay) {
+//     if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+//     const now = performance.now();
+//     const lid = registry.localId;
+//     const packet = {
+//         type: "INPUT",
+//         mx: Number(registry.input.moveX.toFixed(2)),
+//         mz: Number(registry.input.moveZ.toFixed(2)),
+//         yaw: Number(registry.cameraYaw.toFixed(3)),
+//         pitch: Number(registry.cameraPitch.toFixed(3)),
+//         sprint: registry.input.sprint,
+//         x: lid && registry.posX[lid] !== undefined ? Number(registry.posX[lid].toFixed(3)) : null,
+//         y: lid && registry.posY[lid] !== undefined ? Number(registry.posY[lid].toFixed(3)) : null,
+//         z: lid && registry.posZ[lid] !== undefined ? Number(registry.posZ[lid].toFixed(3)) : null,
+//         vx: lid ? Number((registry.velX[lid] || 0).toFixed(2)) : 0,
+//         vz: lid ? Number((registry.velZ[lid] || 0).toFixed(2)) : 0
+//     };
+//     const serialized = JSON.stringify(packet);
+//     if (serialized !== registry.lastSentPacket && (now - lastInputSendTime) >= 33) {
+//         registry.lastSentPacket = serialized;
+//         lastInputSendTime = now;
+//         socket.send(serialized);
+//     }
+
+//     const ev = registry.input.events;
+//     if (ev.interactTap || ev.interactHold) {
+//         socket.send(JSON.stringify({
+//             type: "INTERACT",
+//             mode: ev.interactHold ? "hold" : "tap",
+//             targetId: registry.aimTarget?.id || null
+//         }));
+//     }
+//     if (ev.dropHold) {
+//         socket.send(JSON.stringify({ type: "DROP" }));
+//     }
+//     if (ev.fireTrigger && aimRay) {
+//         socket.send(JSON.stringify({ type: "FIRE", origin: aimRay.origin, dir: aimRay.dir }));
+//     }
+// }
+
+
 export function sendNetworkActions(registry, aimRay) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
@@ -82,6 +124,8 @@ export function sendNetworkActions(registry, aimRay) {
         mz: Number(registry.input.moveZ.toFixed(2)),
         yaw: Number(registry.cameraYaw.toFixed(3)),
         pitch: Number(registry.cameraPitch.toFixed(3)),
+        nyaw: Number((registry.freeLookYaw || 0).toFixed(3)),
+        npitch: Number((registry.freeLookPitch || 0).toFixed(3)),
         sprint: registry.input.sprint,
         x: lid && registry.posX[lid] !== undefined ? Number(registry.posX[lid].toFixed(3)) : null,
         y: lid && registry.posY[lid] !== undefined ? Number(registry.posY[lid].toFixed(3)) : null,
@@ -111,9 +155,6 @@ export function sendNetworkActions(registry, aimRay) {
         socket.send(JSON.stringify({ type: "FIRE", origin: aimRay.origin, dir: aimRay.dir }));
     }
 }
-
-
-
 
 
 

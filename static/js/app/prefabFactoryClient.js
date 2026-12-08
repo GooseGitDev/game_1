@@ -79,7 +79,7 @@ export function createCharacterPrefab(race = 'humanoid', bodyType = 'adult_male'
     rightArm.add(rightHandSocket);
 
     root.add(leftArm, rightArm);
-    root.userData.rig = { leftLeg, rightLeg, leftArm, rightArm, head, leftHandSocket, rightHandSocket };
+    root.userData.rig = { chest, leftLeg, rightLeg, leftArm, rightArm, head, leftHandSocket, rightHandSocket };
     return root;
 }
 
@@ -222,9 +222,55 @@ function mergeSimpleGeometries(geoms) {
     return merged;
 }
 
-export function animateCharacterPrefab(meshGroup, speed, timeSec, heldType = null, swingProgress = 0, hasTorch = false) {
+// export function animateCharacterPrefab(meshGroup, speed, timeSec, heldType = null, swingProgress = 0, hasTorch = false) {
+//     const rig = meshGroup.userData.rig;
+//     if (!rig) return;
+
+//     if (speed > 0.15) {
+//         const freq = speed > 5.5 ? 14.0 : 10.0;
+//         const swing = Math.sin(timeSec * freq) * 0.55;
+//         rig.leftLeg.rotation.x = swing;
+//         rig.rightLeg.rotation.x = -swing;
+//         rig.leftArm.rotation.x = hasTorch ? 1.05 : -swing * 0.7;
+//     } else {
+//         rig.leftLeg.rotation.x *= 0.85;
+//         rig.rightLeg.rotation.x *= 0.85;
+//         rig.leftArm.rotation.x = hasTorch ? 1.05 : rig.leftArm.rotation.x * 0.85;
+//     }
+
+//     if (swingProgress > 0) {
+//         const angle = swingProgress < 0.35
+//             ? 0.9 + (swingProgress / 0.35) * 1.5
+//             : 2.4 - ((swingProgress - 0.35) / 0.65) * 1.9;
+//         rig.rightArm.rotation.x = angle;
+//     } else if (heldType === 'crossbow') {
+//         rig.rightArm.rotation.x = 1.15;
+//     } else if (heldType === 'pickaxe') {
+//         rig.rightArm.rotation.x = 0.75;
+//     } else if (speed > 0.15) {
+
+//         const freq = speed > 5.5 ? 14.0 : 10.0;
+//         rig.rightArm.rotation.x = Math.sin(timeSec * freq) * 0.55 * 0.7;
+//     } else {
+//         rig.rightArm.rotation.x *= 0.85;
+//     }
+// }
+
+
+
+
+export function animateCharacterPrefab(meshGroup, speed, timeSec, heldType = null, swingProgress = 0, hasTorch = false, neckYaw = 0, neckPitch = 0) {
     const rig = meshGroup.userData.rig;
     if (!rig) return;
+
+    // Neck / Head Free-Look articulation + subtle upper-torso shoulder twist
+    if (rig.head) {
+        rig.head.rotation.y = neckYaw * 0.75;
+        rig.head.rotation.x = -neckPitch * 0.65;
+    }
+    if (rig.chest) {
+        rig.chest.rotation.y = neckYaw * 0.25;
+    }
 
     if (speed > 0.15) {
         const freq = speed > 5.5 ? 14.0 : 10.0;
@@ -248,18 +294,12 @@ export function animateCharacterPrefab(meshGroup, speed, timeSec, heldType = nul
     } else if (heldType === 'pickaxe') {
         rig.rightArm.rotation.x = 0.75;
     } else if (speed > 0.15) {
-
         const freq = speed > 5.5 ? 14.0 : 10.0;
         rig.rightArm.rotation.x = Math.sin(timeSec * freq) * 0.55 * 0.7;
     } else {
         rig.rightArm.rotation.x *= 0.85;
     }
 }
-
-
-
-
-
 
 
 
