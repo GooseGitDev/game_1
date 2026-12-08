@@ -58,11 +58,12 @@ export function initControllerSystem(viewportWrap, gameCanvas, registry) {
     window.addEventListener('mousemove', (e) => {
         if (!dragging) return;
         registry.cameraYaw -= e.movementX * 0.006;
-        registry.cameraPitch = Math.max(0.05, Math.min(1.3, registry.cameraPitch + e.movementY * 0.006));
+        // Full vertical range: -1.35 rad (look up) to +1.35 rad (look down)
+        registry.cameraPitch = Math.max(-1.35, Math.min(1.35, registry.cameraPitch + e.movementY * 0.006));
     });
     gameCanvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        registry.cameraDist = Math.max(2.0, Math.min(35.0, registry.cameraDist + e.deltaY * 0.01));
+        registry.cameraDist = Math.max(1.8, Math.min(35.0, registry.cameraDist + e.deltaY * 0.01));
     }, { passive: false });
 }
 
@@ -92,7 +93,8 @@ export function pollControllerSystem(registry, dt) {
     const lookY = gpLookY + inp.touchRightStick.y;
     if (lookX !== 0 || lookY !== 0) {
         registry.cameraYaw -= lookX * 2.4 * dt;
-        registry.cameraPitch = Math.max(0.05, Math.min(1.3, registry.cameraPitch + lookY * 1.8 * dt));
+        // registry.cameraPitch = Math.max(0.05, Math.min(1.3, registry.cameraPitch + lookY * 1.8 * dt));
+        registry.cameraPitch = Math.max(-1.35, Math.min(1.35, registry.cameraPitch + lookY * 1.8 * dt));
     }
 
     const allNames = ['cross', 'circle', 'square', 'triangle', 'l1', 'l2', 'r1', 'r2', 'l3', 'r3', 'select', 'start', 'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'];
