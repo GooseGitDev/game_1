@@ -1,7 +1,16 @@
 
 
 import * as THREE from 'three';
-import { CHUNK_SIZE, VIEW_RADIUS, getAppliedEditCount } from './worldClient.js';
+// import { CHUNK_SIZE, VIEW_RADIUS, getAppliedEditCount } from './worldClient.js';
+import {
+    CHUNK_SIZE,
+    VIEW_RADIUS,
+    getAppliedEditCount,
+    AMBIENT_LIGHT_SCALE,
+    CAVE_DARKNESS_SCALE,
+    TORCH_LIGHT_INTENSITY,
+    setLightingParams
+} from './worldClient.js';
 
 export const DEBUG_CONFIG = {
     enabled: false,          // Off by default; press F3 to toggle HUD + controls
@@ -125,6 +134,104 @@ function syncDebugPanelVisibility() {
 //     viewportWrap.appendChild(panelEl);
 // }
 
+// function buildDebugPanel(viewportWrap, registry) {
+//     panelEl = document.createElement('div');
+//     panelEl.id = 'debugPanelOverlay';
+//     Object.assign(panelEl.style, {
+//         position: 'absolute',
+//         top: '86px',
+//         left: '8px',
+//         zIndex: '25',
+//         display: DEBUG_CONFIG.enabled ? 'flex' : 'none',
+//         flexDirection: 'column',
+//         gap: '6px',
+//         padding: '8px 10px',
+//         background: 'rgba(10, 14, 20, 0.82)',
+//         border: '1px solid rgba(0, 255, 204, 0.35)',
+//         borderRadius: '4px',
+//         color: '#e0fbfc',
+//         fontFamily: 'monospace',
+//         fontSize: '11px',
+//         pointerEvents: 'auto',
+//         userSelect: 'none',
+//         minWidth: '240px'
+//     });
+
+//     ['mousedown', 'mouseup', 'click', 'pointerdown', 'pointerup', 'wheel'].forEach((evt) => {
+//         panelEl.addEventListener(evt, (e) => e.stopPropagation());
+//     });
+
+//     // 1. Toggle Buttons Row
+//     const btnRow = document.createElement('div');
+//     Object.assign(btnRow.style, { display: 'flex', gap: '6px', flexWrap: 'wrap' });
+
+//     const sphereBtn = makeToggleButton(
+//         `Prop Spheres: ${DEBUG_CONFIG.showPropSpheres ? 'ON' : 'OFF'}`,
+//         DEBUG_CONFIG.showPropSpheres,
+//         () => {
+//             DEBUG_CONFIG.showPropSpheres = !DEBUG_CONFIG.showPropSpheres;
+//             sphereBtn.innerText = `Prop Spheres: ${DEBUG_CONFIG.showPropSpheres ? 'ON' : 'OFF'}`;
+//             styleToggleBtn(sphereBtn, DEBUG_CONFIG.showPropSpheres);
+//         }
+//     );
+
+//     const chunkBtn = makeToggleButton(
+//         `Chunk Grid: ${DEBUG_CONFIG.showChunkGrid ? 'ON' : 'OFF'}`,
+//         DEBUG_CONFIG.showChunkGrid,
+//         () => {
+//             DEBUG_CONFIG.showChunkGrid = !DEBUG_CONFIG.showChunkGrid;
+//             chunkBtn.innerText = `Chunk Grid: ${DEBUG_CONFIG.showChunkGrid ? 'ON' : 'OFF'}`;
+//             styleToggleBtn(chunkBtn, DEBUG_CONFIG.showChunkGrid);
+//         }
+//     );
+
+//     const freeCamBtn = makeToggleButton(
+//         `Free Cam: ${registry.freeCamDetached ? 'ON' : 'OFF'}`,
+//         registry.freeCamDetached,
+//         () => {
+//             registry.freeCamDetached = !registry.freeCamDetached;
+//             freeCamBtn.innerText = `Free Cam: ${registry.freeCamDetached ? 'ON' : 'OFF'}`;
+//             styleToggleBtn(freeCamBtn, registry.freeCamDetached);
+//         }
+//     );
+
+//     btnRow.append(sphereBtn, chunkBtn, freeCamBtn);
+//     panelEl.appendChild(btnRow);
+
+//     // 2. Player Walk Speed Slider
+//     const speedSlider = makeSliderControl(
+//         'Walk Speed',
+//         1.0,
+//         20.0,
+//         0.5,
+//         registry.walkSpeed ?? 4.5,
+//         (v) => `${v.toFixed(1)} m/s`,
+//         (val) => {
+//             registry.walkSpeed = val;
+//             if (onDebugParamChange) onDebugParamChange({ walkSpeed: val });
+//         }
+//     );
+//     panelEl.appendChild(speedSlider.wrap);
+
+//     // 3. Daytime Cycle Slider
+//     const timeSlider = makeSliderControl(
+//         'Time of Day',
+//         0.0,
+//         1.0,
+//         0.01,
+//         registry.worldTime ?? 0.28,
+//         (v) => formatCycleLabel(v),
+//         (val) => {
+//             registry.worldTime = val;
+//             if (onDebugParamChange) onDebugParamChange({ worldTime: val });
+//         }
+//     );
+//     panelEl.appendChild(timeSlider.wrap);
+//     panelEl.userData = { timeInput: timeSlider.input, timeValEl: timeSlider.valEl };
+
+//     viewportWrap.appendChild(panelEl);
+// }
+
 function buildDebugPanel(viewportWrap, registry) {
     panelEl = document.createElement('div');
     panelEl.id = 'debugPanelOverlay';
@@ -145,7 +252,7 @@ function buildDebugPanel(viewportWrap, registry) {
         fontSize: '11px',
         pointerEvents: 'auto',
         userSelect: 'none',
-        minWidth: '240px'
+        minWidth: '255px'
     });
 
     ['mousedown', 'mouseup', 'click', 'pointerdown', 'pointerup', 'wheel'].forEach((evt) => {
@@ -191,11 +298,7 @@ function buildDebugPanel(viewportWrap, registry) {
 
     // 2. Player Walk Speed Slider
     const speedSlider = makeSliderControl(
-        'Walk Speed',
-        1.0,
-        20.0,
-        0.5,
-        registry.walkSpeed ?? 4.5,
+        'Walk Speed', 1.0, 20.0, 0.5, registry.walkSpeed ?? 4.5,
         (v) => `${v.toFixed(1)} m/s`,
         (val) => {
             registry.walkSpeed = val;
@@ -206,11 +309,7 @@ function buildDebugPanel(viewportWrap, registry) {
 
     // 3. Daytime Cycle Slider
     const timeSlider = makeSliderControl(
-        'Time of Day',
-        0.0,
-        1.0,
-        0.01,
-        registry.worldTime ?? 0.28,
+        'Time of Day', 0.0, 1.0, 0.01, registry.worldTime ?? 0.28,
         (v) => formatCycleLabel(v),
         (val) => {
             registry.worldTime = val;
@@ -218,8 +317,32 @@ function buildDebugPanel(viewportWrap, registry) {
         }
     );
     panelEl.appendChild(timeSlider.wrap);
-    panelEl.userData = { timeInput: timeSlider.input, timeValEl: timeSlider.valEl };
 
+    // 4. Ambient Light Slider
+    const ambientSlider = makeSliderControl(
+        'Ambient Light', 0.0, 3.0, 0.05, AMBIENT_LIGHT_SCALE,
+        (v) => `${v.toFixed(2)}x`,
+        (val) => setLightingParams({ ambientScale: val })
+    );
+    panelEl.appendChild(ambientSlider.wrap);
+
+    // 5. Cave Darkening Rate Slider
+    const caveDimSlider = makeSliderControl(
+        'Cave Darkening', 0.0, 2.0, 0.05, CAVE_DARKNESS_SCALE,
+        (v) => `${v.toFixed(2)}x`,
+        (val) => setLightingParams({ caveDarkness: val })
+    );
+    panelEl.appendChild(caveDimSlider.wrap);
+
+    // 6. Torch Intensity Slider
+    const torchSlider = makeSliderControl(
+        'Torch Brightness', 0.0, 6.0, 0.1, TORCH_LIGHT_INTENSITY,
+        (v) => `${v.toFixed(1)}`,
+        (val) => setLightingParams({ torchIntensity: val })
+    );
+    panelEl.appendChild(torchSlider.wrap);
+
+    panelEl.userData = { timeInput: timeSlider.input, timeValEl: timeSlider.valEl };
     viewportWrap.appendChild(panelEl);
 }
 

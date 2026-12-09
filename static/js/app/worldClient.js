@@ -11,7 +11,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 export const CHUNK_SIZE = 24;   // 24m x 24m x 24m 3D cubic chunks
 export const VOXEL_SIZE = 1.5;  // 1.5m smooth low-poly resolution (fast 60 FPS)
 export const VIEW_RADIUS = 2;   // 120m x 120m active area
-export const VIEW_RADIUS_Y = 1; // 72m vertical window
+export const VIEW_RADIUS_Y = 2; // 72m vertical window
 
 
 export function getActiveTerrainMeshes() {
@@ -752,7 +752,96 @@ export function getDensity(seed, x, y, z) {
 
 
 
-export let AMBIENT_LIGHT_SCALE = 1.0; // Adjustable ambient slider variable (0.0 -> 2.0)
+// export let AMBIENT_LIGHT_SCALE = 1.0; // Adjustable ambient slider variable (0.0 -> 2.0)
+
+// let sunLight = null;
+// let hemiLight = null;
+// let skyDome = null;
+
+// const DAY_SKY = new THREE.Color(0x6ba4d9);
+// const DUSK_SKY = new THREE.Color(0xd96b43);
+// const NIGHT_SKY = new THREE.Color(0x05070c);
+// const CAVE_SKY = new THREE.Color(0x020305);
+// const workColor = new THREE.Color();
+
+// export function initWorldScene(scene) {
+//     scene.background = NIGHT_SKY.clone();
+//     scene.fog = new THREE.FogExp2(0x05070c, 0.014);
+
+//     hemiLight = new THREE.HemisphereLight(0x88aacc, 0x1a221a, 0.25);
+//     scene.add(hemiLight);
+
+//     sunLight = new THREE.DirectionalLight(0xfff5e4, 1.6);
+//     sunLight.position.set(40, 80, 30);
+//     scene.add(sunLight);
+
+//     skyDome = new THREE.Mesh(
+//         new THREE.SphereGeometry(320, 16, 12),
+//         new THREE.MeshBasicMaterial({ color: DAY_SKY, side: THREE.BackSide, fog: false })
+//     );
+//     scene.add(skyDome);
+
+//     originAxesGroup = new THREE.Group();
+//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 10, 0.2, 0, 0xff4d6d));
+//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 0, 10.2, 0, 0x80ed99));
+//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 0, 0.2, -10, 0x00ffcc));
+//     originAxesGroup.visible = DEBUG_CONFIG.enabled;
+//     scene.add(originAxesGroup);
+// }
+
+// export function updateDayNightLighting(scene, camera, registry) {
+//     if (!sunLight || !hemiLight) return;
+
+//     const t = registry.worldTime ?? 0.28;
+//     const sunAngle = (t - 0.25) * Math.PI * 2;
+//     const sunElev = Math.sin(sunAngle);
+
+//     sunLight.position.set(
+//         camera.position.x + Math.cos(sunAngle) * 90,
+//         camera.position.y + sunElev * 90,
+//         camera.position.z + 35
+//     );
+//     sunLight.target.position.copy(camera.position);
+//     sunLight.target.updateMatrixWorld();
+
+//     if (sunElev > 0.15) {
+//         const dayFactor = Math.min(1, (sunElev - 0.15) / 0.35);
+//         workColor.copy(DUSK_SKY).lerp(DAY_SKY, dayFactor);
+//     } else if (sunElev > -0.15) {
+//         const duskFactor = (sunElev + 0.15) / 0.30;
+//         workColor.copy(NIGHT_SKY).lerp(DUSK_SKY, duskFactor);
+//     } else {
+//         workColor.copy(NIGHT_SKY);
+//     }
+
+//     const surfY = getBaseSurfaceY(registry.seed, camera.position.x, camera.position.z);
+//     const depthUnderground = Math.max(0, surfY - camera.position.y);
+//     const caveExposure = Math.max(0.0, 1.0 - depthUnderground / 6.0);
+
+//     workColor.lerp(CAVE_SKY, 1.0 - caveExposure);
+//     scene.background.copy(workColor);
+//     scene.fog.color.copy(workColor);
+//     if (skyDome) skyDome.material.color.copy(workColor);
+
+//     const daySunIntensity = Math.max(0, sunElev) * 1.65 * caveExposure;
+//     const moonIntensity = sunElev < 0 ? Math.min(0.18, -sunElev * 0.18) * caveExposure : 0;
+//     sunLight.intensity = daySunIntensity + moonIntensity;
+//     sunLight.color.setHex(sunElev >= -0.05 ? 0xfff3dc : 0x6b8cce);
+
+//     const baseAmbient = (0.04 + Math.max(0, sunElev) * 0.22) * AMBIENT_LIGHT_SCALE;
+//     hemiLight.intensity = baseAmbient * (0.15 + 0.85 * caveExposure);
+// }
+
+
+export let AMBIENT_LIGHT_SCALE = 1.0;   // Debug slider: 0.0 -> 3.0
+export let CAVE_DARKNESS_SCALE = 1.0;   // Debug slider: 0.0 (no cave dim) -> 2.0 (fast dark)
+export let TORCH_LIGHT_INTENSITY = 2.4; // Debug slider: 0.0 -> 6.0
+
+export function setLightingParams({ ambientScale, caveDarkness, torchIntensity }) {
+    if (ambientScale !== undefined) AMBIENT_LIGHT_SCALE = ambientScale;
+    if (caveDarkness !== undefined) CAVE_DARKNESS_SCALE = caveDarkness;
+    if (torchIntensity !== undefined) TORCH_LIGHT_INTENSITY = torchIntensity;
+}
 
 let sunLight = null;
 let hemiLight = null;
@@ -761,7 +850,7 @@ let skyDome = null;
 const DAY_SKY = new THREE.Color(0x6ba4d9);
 const DUSK_SKY = new THREE.Color(0xd96b43);
 const NIGHT_SKY = new THREE.Color(0x05070c);
-const CAVE_SKY = new THREE.Color(0x020305);
+const CAVE_FOG = new THREE.Color(0x030407);
 const workColor = new THREE.Color();
 
 export function initWorldScene(scene) {
@@ -776,8 +865,8 @@ export function initWorldScene(scene) {
     scene.add(sunLight);
 
     skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(320, 16, 12),
-        new THREE.MeshBasicMaterial({ color: DAY_SKY, side: THREE.BackSide, fog: false })
+        new THREE.SphereGeometry(240, 16, 12),
+        new THREE.MeshBasicMaterial({ color: DAY_SKY, side: THREE.BackSide, fog: true })
     );
     scene.add(skyDome);
 
@@ -816,12 +905,17 @@ export function updateDayNightLighting(scene, camera, registry) {
 
     const surfY = getBaseSurfaceY(registry.seed, camera.position.x, camera.position.z);
     const depthUnderground = Math.max(0, surfY - camera.position.y);
-    const caveExposure = Math.max(0.0, 1.0 - depthUnderground / 6.0);
+    const rawFade = Math.min(1.0, (depthUnderground / 14.0) * CAVE_DARKNESS_SCALE);
+    const caveExposure = Math.max(0.0, 1.0 - rawFade);
 
-    workColor.lerp(CAVE_SKY, 1.0 - caveExposure);
+    workColor.lerp(CAVE_FOG, 1.0 - caveExposure);
     scene.background.copy(workColor);
     scene.fog.color.copy(workColor);
-    if (skyDome) skyDome.material.color.copy(workColor);
+    scene.fog.density = 0.014 + (1.0 - caveExposure) * 0.022;
+    if (skyDome) {
+        skyDome.position.copy(camera.position);
+        skyDome.material.color.copy(workColor);
+    }
 
     const daySunIntensity = Math.max(0, sunElev) * 1.65 * caveExposure;
     const moonIntensity = sunElev < 0 ? Math.min(0.18, -sunElev * 0.18) * caveExposure : 0;
@@ -829,12 +923,8 @@ export function updateDayNightLighting(scene, camera, registry) {
     sunLight.color.setHex(sunElev >= -0.05 ? 0xfff3dc : 0x6b8cce);
 
     const baseAmbient = (0.04 + Math.max(0, sunElev) * 0.22) * AMBIENT_LIGHT_SCALE;
-    hemiLight.intensity = baseAmbient * (0.15 + 0.85 * caveExposure);
+    hemiLight.intensity = baseAmbient * (0.08 + 0.92 * caveExposure);
 }
-
-
-
-
 
 
 function makeAxisLine(x1, y1, z1, x2, y2, z2, colorHex) {
@@ -1158,16 +1248,16 @@ export function updateWorldChunks(scene, camera, registry) {
 
         if (bestKey) {
             dirtyChunkKeys.delete(bestKey);
+            const [cx, cy, cz] = bestKey.split(':').map(Number);
+            const newGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
+            scene.add(newGroup);
+
             const oldGroup = loadedChunks.get(bestKey);
             if (oldGroup) {
                 scene.remove(oldGroup);
                 oldGroup.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
             }
-            const [cx, cy, cz] = bestKey.split(':').map(Number);
-            const newGroup = buildTerrainChunk3D(registry.seed, cx, cy, cz);
-            scene.add(newGroup);
             loadedChunks.set(bestKey, newGroup);
-            // Only re-evaluate surface props if the edited chunk is near the surface
             if (cy >= 0) {
                 chunkPropData.set(bestKey, generateChunkProps3D(registry.seed, cx, cy, cz));
             }

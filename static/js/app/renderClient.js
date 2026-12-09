@@ -9,7 +9,7 @@ import {
     createBushAsset,
     animateCharacterPrefab
 } from './prefabFactoryClient.js';
-import { CHUNK_SIZE, VIEW_RADIUS, getActiveChunkProps, getMaxActiveProps } from './worldClient.js';
+import { CHUNK_SIZE, VIEW_RADIUS, getActiveChunkProps, getMaxActiveProps, TORCH_LIGHT_INTENSITY } from './worldClient.js';
 import { DEBUG_CONFIG } from './debugClient.js';
 
 // Manual Frustum Test Knob: 1.0 = normal screen edge, 0.5 = inset so you can watch wire spheres cull
@@ -746,8 +746,12 @@ export function syncAndRenderEntities(renderer, scene, camera, registry, timeSec
         }
 
         if (kind === 'item') {
+            // if (mesh.userData.torchLight) {
+            //     mesh.userData.torchLight.intensity = 2.4 + Math.sin(timeSec * 14.0 + Number(id)) * 0.35;
+            // }
             if (mesh.userData.torchLight) {
-                mesh.userData.torchLight.intensity = 2.4 + Math.sin(timeSec * 14.0 + Number(id)) * 0.35;
+                const flicker = 1.0 + Math.sin(timeSec * 14.0 + Number(id)) * 0.14;
+                mesh.userData.torchLight.intensity = TORCH_LIGHT_INTENSITY * flicker;
             }
 
             const istate = registry.itemState[id];
