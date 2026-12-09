@@ -299,6 +299,289 @@ export function getBaseSurfaceY(seed, x, z) {
 // }
 
 // ///version 6 of cave formation
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     let d = Math.max(-2.5, y - surfY);
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
+
+//     // Surface entrance mask: keeps most caves hidden underground for digging,
+//     // while opening rare natural cave mouths at specific spots
+//     const entranceMask = Math.sin(x * 0.013 + s * 2.1) * Math.cos(z * 0.013 - s * 1.7);
+//     const maxY = entranceMask > 0.68 ? surfY + 1.5 : surfY - 4.5;
+
+//     if (y < maxY) {
+//         // 1. Strong 3D domain warp so paths twist, turn, and change pitch unpredictably
+//         const wx =
+//             x +
+//             Math.sin(y * 0.048 + z * 0.031 + s) * 15.0 +
+//             Math.cos(z * 0.095 - y * 0.052 + s * 1.3) * 5.5;
+//         const wy =
+//             y +
+//             Math.cos(x * 0.041 + z * 0.044 - s) * 8.5 +
+//             Math.sin(x * 0.088 - z * 0.073 + s * 0.7) * 3.2;
+//         const wz =
+//             z +
+//             Math.cos(y * 0.048 + x * 0.031 - s) * 15.0 +
+//             Math.sin(x * 0.095 + y * 0.052 - s * 1.7) * 5.5;
+
+//         // High-frequency rock roughness for jagged walls and natural floors
+//         const roughness =
+//             Math.sin(x * 0.22 + z * 0.19 + s) * Math.cos(y * 0.26 - s) * 0.35 +
+//             Math.sin(x * 0.47 - y * 0.41 + z * 0.38) * 0.15;
+
+//         let carve = 0.0;
+
+//         // 2. WORM A: Primary winding tunnels (changes shape/width along path)
+//         const a1 = Math.sin(wx * 0.038 + wy * 0.062 + s);
+//         const a2 = Math.cos(wz * 0.038 - wy * 0.054 - s * 1.1);
+//         const distA = Math.hypot(a1, a2);
+//         const modA = 0.55 + 0.65 * Math.sin(wx * 0.022 - wz * 0.027 + wy * 0.035 + s);
+//         const radA = 0.36 * modA;
+//         if (distA < radA) {
+//             const p = 1.0 - distA / radA;
+//             carve = Math.max(carve, p * p * 11.5 + roughness * p * 4.5);
+//         }
+
+//         // 3. WORM B: Secondary branching tunnels at an offset angle (creates junctions/forks)
+//         const b1 = Math.sin(wx * 0.046 - wz * 0.024 + wy * 0.045 + s * 2.3);
+//         const b2 = Math.cos(wz * 0.046 + wx * 0.024 - wy * 0.052 + s * 1.9);
+//         const distB = Math.hypot(b1, b2);
+//         const modB = 0.45 + 0.65 * Math.cos(wx * 0.031 + wz * 0.021 - wy * 0.028 - s);
+//         const radB = 0.31 * modB;
+//         if (distB < radB) {
+//             const p = 1.0 - distB / radB;
+//             carve = Math.max(carve, p * p * 10.5 + roughness * p * 4.0);
+//         }
+
+//         // 4. TUMBLING CAVERNS: Large hollowed-out rooms deeper underground
+//         if (y < surfY - 10.0) {
+//             const chamberField =
+//                 Math.sin(wx * 0.021 + s * 0.8) *
+//                 Math.cos(wy * 0.032 - s * 1.2) *
+//                 Math.sin(wz * 0.021 + s * 1.5);
+//             if (chamberField > 0.42) {
+//                 const p = (chamberField - 0.42) / 0.58;
+//                 carve = Math.max(carve, p * 16.0 + roughness * 3.5);
+//             }
+//         }
+
+//         if (carve > 0.0) {
+//             d += carve;
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+// // ///version 7 of cave formation
+// function hash3(ix, iy, iz, seed) {
+//     let n = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647) + Math.imul(seed, 1274126177)) >>> 0;
+//     n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+//     return ((n ^ (n >>> 16)) & 0xffff) / 32768.0 - 1.0;
+// }
+
+// function noise3(x, y, z, seed) {
+//     const ix = Math.floor(x);
+//     const iy = Math.floor(y);
+//     const iz = Math.floor(z);
+//     const fx = x - ix;
+//     const fy = y - iy;
+//     const fz = z - iz;
+//     const ux = fx * fx * (3.0 - 2.0 * fx);
+//     const uy = fy * fy * (3.0 - 2.0 * fy);
+//     const uz = fz * fz * (3.0 - 2.0 * fz);
+
+//     const c000 = hash3(ix, iy, iz, seed);
+//     const c100 = hash3(ix + 1, iy, iz, seed);
+//     const c010 = hash3(ix, iy + 1, iz, seed);
+//     const c110 = hash3(ix + 1, iy + 1, iz, seed);
+//     const c001 = hash3(ix, iy, iz + 1, seed);
+//     const c101 = hash3(ix + 1, iy, iz + 1, seed);
+//     const c011 = hash3(ix, iy + 1, iz + 1, seed);
+//     const c111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+
+//     const x00 = c000 + (c100 - c000) * ux;
+//     const x10 = c010 + (c110 - c010) * ux;
+//     const x01 = c001 + (c101 - c001) * ux;
+//     const x11 = c011 + (c111 - c011) * ux;
+//     const y0 = x00 + (x10 - x00) * uy;
+//     const y1 = x01 + (x11 - x01) * uy;
+//     return y0 + (y1 - y0) * uz;
+// }
+
+// export function getDensity(seed, x, y, z) {
+//     const surfY = getBaseSurfaceY(seed, x, z);
+//     let d = Math.max(-2.5, y - surfY);
+
+//     const s = seed * 0.017;
+//     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
+
+//     // Non-repeating surface entrance mask (must match world_server.py identically)
+//     const entranceNoise = noise3(x * 0.018, 0.0, z * 0.018, seed + 11);
+//     const maxY = entranceNoise > 0.56 ? surfY + 1.5 : surfY - 3.8;
+
+//     if (y < maxY) {
+//         // 1. Aperiodic 3D domain warp (breaks all grid symmetry; keeps Y warp gentler for walkable grades)
+//         const warpX = noise3(x * 0.024, y * 0.028, z * 0.024, seed + 101) * 18.0;
+//         const warpY = noise3(x * 0.026, y * 0.032, z * 0.026, seed + 202) * 7.5;
+//         const warpZ = noise3(x * 0.024, y * 0.028, z * 0.024, seed + 303) * 18.0;
+
+//         const wx = x + warpX + Math.sin(z * 0.055 + y * 0.04 + s) * 4.5;
+//         const wy = y + warpY + Math.cos(x * 0.045 - z * 0.045 - s) * 2.2;
+//         const wz = z + warpZ + Math.cos(x * 0.055 - y * 0.04 - s) * 4.5;
+
+//         // Organic rock roughness
+//         const roughness =
+//             noise3(x * 0.14, y * 0.18, z * 0.14, seed + 404) * 0.65 +
+//             Math.sin(x * 0.31 + z * 0.27 + s) * Math.cos(y * 0.35) * 0.2;
+
+//         // Stretch Y slightly so tunnels and caverns are wider than tall (more walkable floors)
+//         const wyWalk = wy * 1.45;
+
+//         let carve = 0.0;
+
+//         // 2. WORM A: Main wide arterial tunnels (generous gauge + stays open longer)
+//         const a1 = Math.sin(wx * 0.034 + wyWalk * 0.042 + s);
+//         const a2 = Math.cos(wz * 0.034 - wyWalk * 0.039 - s * 1.1);
+//         const distA = Math.hypot(a1, a2);
+//         const gaugeA = noise3(wx * 0.022, wy * 0.022, wz * 0.022, seed + 505);
+//         const radA = 0.36 + Math.max(-0.08, gaugeA * 0.22);
+//         if (distA < radA) {
+//             const p = 1.0 - distA / radA;
+//             carve = Math.max(carve, p * p * 12.5 + roughness * p * 3.8);
+//         }
+
+//         // 3. WORM B: Primary branching network (crosses Worm A to create forks & loops)
+//         const b1 = Math.sin(wx * 0.043 - wz * 0.026 + wyWalk * 0.046 + s * 2.3);
+//         const b2 = Math.cos(wz * 0.043 + wx * 0.026 - wyWalk * 0.044 + s * 1.9);
+//         const distB = Math.hypot(b1, b2);
+//         const gaugeB = noise3(wx * 0.028, wy * 0.028, wz * 0.028, seed + 606);
+//         const radB = 0.31 + gaugeB * 0.20;
+//         if (distB < radB) {
+//             const p = 1.0 - distB / radB;
+//             carve = Math.max(carve, p * p * 11.0 + roughness * p * 3.5);
+//         }
+
+//         // 4. WORM C: Tighter side-passages & vertical connectors
+//         const c1 = Math.sin(wx * 0.031 + wz * 0.048 - wy * 0.068 - s * 0.7);
+//         const c2 = Math.cos(wz * 0.031 - wx * 0.048 + wy * 0.062 + s * 1.4);
+//         const distC = Math.hypot(c1, c2);
+//         const gaugeC = noise3(wx * 0.035, wy * 0.035, wz * 0.035, seed + 707);
+//         const radC = 0.24 + gaugeC * 0.16;
+//         if (distC < radC) {
+//             const p = 1.0 - distC / radC;
+//             carve = Math.max(carve, p * p * 10.0 + roughness * p * 3.2);
+//         }
+
+//         // 5. ATTACHED ROOM BULBS: Swells tunnels into irregular chambers along their path
+//         const nearestWorm = Math.min(distA, distB);
+//         if (nearestWorm < 0.55) {
+//             const bulbNoise = noise3(wx * 0.036, wy * 0.045, wz * 0.036, seed + 808);
+//             if (bulbNoise > 0.22) {
+//                 const bulbRad = 0.35 + (bulbNoise - 0.22) * 0.75;
+//                 if (nearestWorm < bulbRad) {
+//                     const p = 1.0 - nearestWorm / bulbRad;
+//                     carve = Math.max(carve, p * 14.0 + roughness * 3.0);
+//                 }
+//             }
+//         }
+
+//         // 6. APERIODIC LARGE CAVERNS: Truly irregular sizes, shapes, and walkable terraced floors
+//         if (y < surfY - 9.0) {
+//             const cavernShape =
+//                 noise3(wx * 0.017, wy * 0.028, wz * 0.017, seed + 909) * 0.72 +
+//                 noise3(wx * 0.041, wy * 0.055, wz * 0.041, seed + 1010) * 0.28;
+//             const localThresh = 0.34 + noise3(x * 0.008, 0.0, z * 0.008, seed + 1111) * 0.14;
+//             if (cavernShape > localThresh) {
+//                 const p = (cavernShape - localThresh) / (1.0 - localThresh);
+//                 const floorBias = Math.max(0.0, Math.sin(wy * 0.09 + s) * 0.25);
+//                 carve = Math.max(carve, p * 17.5 - floorBias + roughness * 2.8);
+//             }
+//         }
+
+//         if (carve > 0.0) {
+//             d += carve;
+//         }
+//     }
+
+//     const cx = Math.floor(x / CHUNK_SIZE);
+//     const cy = Math.floor(y / CHUNK_SIZE);
+//     const cz = Math.floor(z / CHUNK_SIZE);
+//     for (let dx = -1; dx <= 1; dx++) {
+//         for (let dy = -1; dy <= 1; dy++) {
+//             for (let dz = -1; dz <= 1; dz++) {
+//                 const edits = clientTerrainEdits.get(`${cx + dx}:${cy + dy}:${cz + dz}`);
+//                 if (!edits) continue;
+//                 for (const ed of edits) {
+//                     const dist = Math.hypot(x - ed.x, y - ed.y, z - ed.z);
+//                     if (dist < ed.r) {
+//                         const falloff = 1.0 - dist / ed.r;
+//                         d += ed.strength * (falloff * falloff);
+//                     }
+//                 }
+//             }
+//         }
+//     }
+//     return d;
+// }
+
+
+// // ///version 8 of cave formation
+function hash3(ix, iy, iz, seed) {
+    let n = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647) + Math.imul(seed, 1274126177)) >>> 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+    return ((n ^ (n >>> 16)) & 0xffff) / 32768.0 - 1.0;
+}
+
+function noise3(x, y, z, seed) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const iz = Math.floor(z);
+    const fx = x - ix;
+    const fy = y - iy;
+    const fz = z - iz;
+    const ux = fx * fx * (3.0 - 2.0 * fx);
+    const uy = fy * fy * (3.0 - 2.0 * fy);
+    const uz = fz * fz * (3.0 - 2.0 * fz);
+
+    const c000 = hash3(ix, iy, iz, seed);
+    const c100 = hash3(ix + 1, iy, iz, seed);
+    const c010 = hash3(ix, iy + 1, iz, seed);
+    const c110 = hash3(ix + 1, iy + 1, iz, seed);
+    const c001 = hash3(ix, iy, iz + 1, seed);
+    const c101 = hash3(ix + 1, iy, iz + 1, seed);
+    const c011 = hash3(ix, iy + 1, iz + 1, seed);
+    const c111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+
+    const x00 = c000 + (c100 - c000) * ux;
+    const x10 = c010 + (c110 - c010) * ux;
+    const x01 = c001 + (c101 - c001) * ux;
+    const x11 = c011 + (c111 - c011) * ux;
+    const y0 = x00 + (x10 - x00) * uy;
+    const y1 = x01 + (x11 - x01) * uy;
+    return y0 + (y1 - y0) * uz;
+}
+
 export function getDensity(seed, x, y, z) {
     const surfY = getBaseSurfaceY(seed, x, z);
     let d = Math.max(-2.5, y - surfY);
@@ -306,69 +589,121 @@ export function getDensity(seed, x, y, z) {
     const s = seed * 0.017;
     d += Math.sin(x * 0.14 + y * 0.18 + s) * Math.cos(z * 0.14 - s) * 1.4;
 
-    // Surface entrance mask: keeps most caves hidden underground for digging,
-    // while opening rare natural cave mouths at specific spots
-    const entranceMask = Math.sin(x * 0.013 + s * 2.1) * Math.cos(z * 0.013 - s * 1.7);
-    const maxY = entranceMask > 0.68 ? surfY + 1.5 : surfY - 4.5;
+    // === TUNING KNOBS (Keep mirrored in world_server.py) ===
+    const CAVE_SPREAD = 2.4;       // Higher = networks spaced further apart & longer tunnels (try 1.8 - 3.5)
+    const ENTRANCE_RARITY = 0.64;  // Higher = rarer surface openings (-1.0 to 1.0; 0.64 is quite rare)
+    const DEEP_START = 18.0;       // Depth (m) where dense branching & huge caverns begin ramping up
+    const DEEP_FULL = 65.0;        // Depth (m) where underground networks reach max density
+    // ======================================================
+
+    const depth = surfY - y;
+
+    // Rare surface entrances; otherwise keep caves buried under a solid crust for digging
+    const entranceNoise = noise3((x / CAVE_SPREAD) * 0.025, 0.0, (z / CAVE_SPREAD) * 0.025, seed + 11);
+    const maxY = entranceNoise > ENTRANCE_RARITY ? surfY + 1.5 : surfY - 5.0;
 
     if (y < maxY) {
-        // 1. Strong 3D domain warp so paths twist, turn, and change pitch unpredictably
-        const wx =
-            x +
-            Math.sin(y * 0.048 + z * 0.031 + s) * 15.0 +
-            Math.cos(z * 0.095 - y * 0.052 + s * 1.3) * 5.5;
-        const wy =
-            y +
-            Math.cos(x * 0.041 + z * 0.044 - s) * 8.5 +
-            Math.sin(x * 0.088 - z * 0.073 + s * 0.7) * 3.2;
-        const wz =
-            z +
-            Math.cos(y * 0.048 + x * 0.031 - s) * 15.0 +
-            Math.sin(x * 0.095 + y * 0.052 - s * 1.7) * 5.5;
+        // Depth factor: 0.0 near surface -> 1.0 deep underground
+        const deepT = Math.max(0.0, Math.min(1.0, (depth - DEEP_START) / Math.max(1.0, DEEP_FULL - DEEP_START)));
 
-        // High-frequency rock roughness for jagged walls and natural floors
-        const roughness =
-            Math.sin(x * 0.22 + z * 0.19 + s) * Math.cos(y * 0.26 - s) * 0.35 +
-            Math.sin(x * 0.47 - y * 0.41 + z * 0.38) * 0.15;
+        // Regional cluster mask: makes shallow networks sparse & isolated, deep networks dense
+        const regionNoise = noise3(
+            (x / CAVE_SPREAD) * 0.016,
+            y * 0.008,
+            (z / CAVE_SPREAD) * 0.016,
+            seed + 55
+        );
+        const regionThresh = 0.22 - deepT * 0.67;
 
-        let carve = 0.0;
+        if (regionNoise > regionThresh) {
+            const sx = x / CAVE_SPREAD;
+            const sz = z / CAVE_SPREAD;
 
-        // 2. WORM A: Primary winding tunnels (changes shape/width along path)
-        const a1 = Math.sin(wx * 0.038 + wy * 0.062 + s);
-        const a2 = Math.cos(wz * 0.038 - wy * 0.054 - s * 1.1);
-        const distA = Math.hypot(a1, a2);
-        const modA = 0.55 + 0.65 * Math.sin(wx * 0.022 - wz * 0.027 + wy * 0.035 + s);
-        const radA = 0.36 * modA;
-        if (distA < radA) {
-            const p = 1.0 - distA / radA;
-            carve = Math.max(carve, p * p * 11.5 + roughness * p * 4.5);
-        }
+            // 1. Long-wavelength 3D domain warp for sweeping, organic paths
+            const warpX = noise3(sx * 0.022, y * 0.022, sz * 0.022, seed + 101) * 14.0;
+            const warpY = noise3(sx * 0.024, y * 0.028, sz * 0.024, seed + 202) * 8.0;
+            const warpZ = noise3(sx * 0.022, y * 0.022, sz * 0.022, seed + 303) * 14.0;
 
-        // 3. WORM B: Secondary branching tunnels at an offset angle (creates junctions/forks)
-        const b1 = Math.sin(wx * 0.046 - wz * 0.024 + wy * 0.045 + s * 2.3);
-        const b2 = Math.cos(wz * 0.046 + wx * 0.024 - wy * 0.052 + s * 1.9);
-        const distB = Math.hypot(b1, b2);
-        const modB = 0.45 + 0.65 * Math.cos(wx * 0.031 + wz * 0.021 - wy * 0.028 - s);
-        const radB = 0.31 * modB;
-        if (distB < radB) {
-            const p = 1.0 - distB / radB;
-            carve = Math.max(carve, p * p * 10.5 + roughness * p * 4.0);
-        }
+            const wx = sx + warpX + Math.sin(sz * 0.05 + y * 0.035 + s) * 3.2;
+            const wy = y + warpY + Math.cos(sx * 0.04 - sz * 0.04 - s) * 2.2;
+            const wz = sz + warpZ + Math.cos(sx * 0.05 - y * 0.035 - s) * 3.2;
 
-        // 4. TUMBLING CAVERNS: Large hollowed-out rooms deeper underground
-        if (y < surfY - 10.0) {
-            const chamberField =
-                Math.sin(wx * 0.021 + s * 0.8) *
-                Math.cos(wy * 0.032 - s * 1.2) *
-                Math.sin(wz * 0.021 + s * 1.5);
-            if (chamberField > 0.42) {
-                const p = (chamberField - 0.42) / 0.58;
-                carve = Math.max(carve, p * 16.0 + roughness * 3.5);
+            // High-frequency rock detail stays in world-space (x, y, z) so walls stay crisp
+            const roughness =
+                noise3(x * 0.14, y * 0.18, z * 0.14, seed + 404) * 0.65 +
+                Math.sin(x * 0.31 + z * 0.27 + s) * Math.cos(y * 0.35) * 0.2;
+
+            const wyWalk = wy * 1.35;
+            let carve = 0.0;
+
+            // 2. WORM A: Long arterial tunnels (low-frequency gauge so they travel far before pinching)
+            const a1 = Math.sin(wx * 0.042 + wyWalk * 0.038 + s);
+            const a2 = Math.cos(wz * 0.042 - wyWalk * 0.035 - s * 1.1);
+            const distA = Math.hypot(a1, a2);
+            const gaugeA = noise3(wx * 0.012, wy * 0.015, wz * 0.012, seed + 505);
+            const radA = 0.32 + Math.max(-0.07, gaugeA * 0.18);
+            if (distA < radA) {
+                const p = 1.0 - distA / radA;
+                carve = Math.max(carve, p * p * 12.5 + roughness * p * 3.8);
             }
-        }
 
-        if (carve > 0.0) {
-            d += carve;
+            // 3. WORM B: Branching network (sparse near surface, heavily active as you go deeper)
+            const b1 = Math.sin(wx * 0.052 - wz * 0.031 + wyWalk * 0.042 + s * 2.3);
+            const b2 = Math.cos(wz * 0.052 + wx * 0.031 - wyWalk * 0.040 + s * 1.9);
+            const distB = Math.hypot(b1, b2);
+            const gaugeB = noise3(wx * 0.016, wy * 0.020, wz * 0.016, seed + 606);
+            const radB = (0.20 + deepT * 0.12) + gaugeB * 0.18;
+            if (distB < radB) {
+                const p = 1.0 - distB / radB;
+                carve = Math.max(carve, p * p * 11.0 + roughness * p * 3.5);
+            }
+
+            // 4. WORM C: Deep-layer dense cross-tunnels & vertical connectors
+            if (deepT > 0.15) {
+                const c1 = Math.sin(wx * 0.038 + wz * 0.058 - wy * 0.062 - s * 0.7);
+                const c2 = Math.cos(wz * 0.038 - wx * 0.058 + wy * 0.058 + s * 1.4);
+                const distC = Math.hypot(c1, c2);
+                const gaugeC = noise3(wx * 0.022, wy * 0.025, wz * 0.022, seed + 707);
+                const radC = (0.14 + deepT * 0.14) + gaugeC * 0.15;
+                if (distC < radC) {
+                    const p = 1.0 - distC / radC;
+                    carve = Math.max(carve, p * p * 10.0 + roughness * p * 3.2);
+                }
+            }
+
+            // 5. ATTACHED ROOM BULBS: Periodic chambers swelling along tunnel paths
+            const nearestWorm = Math.min(distA, distB);
+            if (nearestWorm < 0.52) {
+                const bulbNoise = noise3(wx * 0.032, wy * 0.042, wz * 0.032, seed + 808);
+                if (bulbNoise > 0.24) {
+                    const bulbRad = 0.30 + (bulbNoise - 0.24) * 0.70;
+                    if (nearestWorm < bulbRad) {
+                        const p = 1.0 - nearestWorm / bulbRad;
+                        carve = Math.max(carve, p * 14.0 + roughness * 3.0);
+                    }
+                }
+            }
+
+            // 6. MASSIVE DEEP CAVERNS: Rare mid-depth pockets, huge & frequent deep underground
+            if (depth > 14.0) {
+                const cavernShape =
+                    noise3(wx * 0.018, wy * 0.026, wz * 0.018, seed + 909) * 0.72 +
+                    noise3(wx * 0.042, wy * 0.052, wz * 0.042, seed + 1010) * 0.28;
+                const depthCavernBias = deepT * 0.22;
+                const localThresh =
+                    (0.48 - depthCavernBias) +
+                    noise3(sx * 0.012, 0.0, sz * 0.012, seed + 1111) * 0.12;
+                if (cavernShape > localThresh) {
+                    const p = (cavernShape - localThresh) / (1.0 - localThresh);
+                    const floorBias = Math.max(0.0, Math.sin(wy * 0.09 + s) * 0.25);
+                    // carve = maxCarve(carve, p * 18.0 - floorBias + roughness * 2.8);
+                    carve = Math.max(carve, p * 18.0 - floorBias + roughness * 2.8);
+                }
+            }
+
+            if (carve > 0.0) {
+                d += carve;
+            }
         }
     }
 
@@ -392,6 +727,10 @@ export function getDensity(seed, x, y, z) {
     }
     return d;
 }
+
+
+
+
 
 
 // export function initWorldScene(scene) {
@@ -797,7 +1136,8 @@ export function updateWorldChunks(scene, camera, registry) {
 
     // 1. Rebuild dirty sculpted chunks budgeted at 1 per frame (closest to player first) so spam-digging never stutters
     if (dirtyChunkKeys.size > 0) {
-        const lid = registry.localId;
+        // const lid = registry.localId;
+        const lid = registry.freeCamDetached ? null : registry.localId;
         const px = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
         const py = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
         const pz = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : camera.position.z;
@@ -835,7 +1175,8 @@ export function updateWorldChunks(scene, camera, registry) {
     }
 
     // 2. Stream chunks around player focal point
-    const lid = registry.localId;
+    // const lid = registry.localId;
+    const lid = registry.freeCamDetached ? null : registry.localId;
     const focusX = lid && registry.posX[lid] !== undefined ? registry.posX[lid] : camera.position.x;
     const focusY = lid && registry.posY[lid] !== undefined ? registry.posY[lid] : camera.position.y;
     const focusZ = lid && registry.posZ[lid] !== undefined ? registry.posZ[lid] : camera.position.z;
@@ -881,8 +1222,10 @@ export function updateWorldChunks(scene, camera, registry) {
             loadedChunks.delete(key);
             chunkPropData.delete(key);
         } else {
+            // const dbg = group.getObjectByName('debugChunkVisuals');
+            // if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
             const dbg = group.getObjectByName('debugChunkVisuals');
-            if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
+            if (dbg) dbg.visible = DEBUG_CONFIG.enabled && DEBUG_CONFIG.showChunkGrid;
         }
     }
 }

@@ -27,7 +27,7 @@ export function stepLocalCapsulePhysics(registry, dt) {
 
     const terrainMeshes = getActiveTerrainMeshes();
     if (terrainMeshes.length === 0) return;
-
+    if (registry.freeCamDetached) return;
     // Sync initial spawn or large server correction
     const sx = registry.posX[lid];
     const sy = registry.posY[lid];
@@ -48,7 +48,9 @@ export function stepLocalCapsulePhysics(registry, dt) {
         forward /= mag;
     }
 
-    const speed = WALK_SPEED * (registry.input.sprint ? 1.65 : 1.0);
+    // const speed = WALK_SPEED * (registry.input.sprint ? 1.65 : 1.0);
+    const baseWalk = registry.walkSpeed ?? WALK_SPEED;
+    const speed = baseWalk * (registry.input.sprint ? 1.65 : 1.0);
     const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
     const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
 

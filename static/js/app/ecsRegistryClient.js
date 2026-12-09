@@ -5,6 +5,7 @@ export function createRegistry() {
     return {
         seed: 1337,
         worldTime: 0.28,
+        walkSpeed: 4.5,
         localId: null,
         auth: null,
         connected: false,
@@ -31,6 +32,7 @@ export function createRegistry() {
         cameraPitch: 0.35,
         cameraDist: 7.5,
         firstPerson: false,
+        freeCamDetached: false,
         freeLookActive: false,
         freeLookYaw: 0,
         freeLookPitch: 0,

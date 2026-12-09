@@ -107,6 +107,12 @@ async def on_message(registry: dict, websocket: WebSocket, raw_text: str):
         all_edits = [ed for ed_list in terrain_edits.values() for ed in ed_list]
         await websocket.send_json({"type": "SYNC_EDITS", "edits": all_edits})
 
+    elif msg_type == "DEBUG_SET":
+        if "worldTime" in packet:
+            registry["world_time"] = max(0.0, min(1.0, float(packet["worldTime"])))
+        if "walkSpeed" in packet:
+            registry["walk_speed"] = max(0.5, min(30.0, float(packet["walkSpeed"])))
+
     elif msg_type == "PING":
         await websocket.send_json({"type": "PONG", "t": packet.get("t", 0)})
 

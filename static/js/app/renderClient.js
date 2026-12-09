@@ -69,10 +69,57 @@ function initPropPools(scene) {
     propPools.bushes = createPropPool(scene, 'bushes', [bush], 0x80ed99); // Green wire spheres for Bush groups
 }
 
+// function updatePropGroupPool(pool, chunkLists, propKey) {
+//     pool.count = 0;
+//     pool.sphereCount = 0;
+//     let culled = 0;
+
+//     for (const chunkData of chunkLists) {
+//         const group = chunkData[propKey];
+//         if (!group || !group.sphere || group.items.length === 0) continue;
+
+//         if (!frustum.intersectsSphere(group.sphere)) {
+//             culled += group.items.length;
+//             continue;
+//         }
+
+//         for (const p of group.items) {
+//             if (pool.count >= pool.maxCount) break;
+//             dummyObj.position.set(p.x, p.y, p.z);
+//             dummyObj.rotation.set(0, p.yaw, 0);
+//             dummyObj.scale.setScalar(p.scale);
+//             dummyObj.updateMatrix();
+
+//             for (const im of pool.instancedMeshes) im.setMatrixAt(pool.count, dummyObj.matrix);
+//             pool.count++;
+//         }
+
+//         if (DEBUG_CONFIG.enabled && pool.sphereCount < pool.maxGroups) {
+//             dummyObj.position.copy(group.sphere.center);
+//             dummyObj.rotation.set(0, 0, 0);
+//             dummyObj.scale.setScalar(group.sphere.radius);
+//             dummyObj.updateMatrix();
+//             pool.sphereWire.setMatrixAt(pool.sphereCount++, dummyObj.matrix);
+//         }
+//     }
+
+//     for (const im of pool.instancedMeshes) {
+//         im.count = pool.count;
+//         im.instanceMatrix.needsUpdate = true;
+//     }
+
+//     pool.sphereWire.visible = DEBUG_CONFIG.enabled;
+//     pool.sphereWire.count = DEBUG_CONFIG.enabled ? pool.sphereCount : 0;
+//     if (DEBUG_CONFIG.enabled) pool.sphereWire.instanceMatrix.needsUpdate = true;
+
+//     return culled;
+// }
+
 function updatePropGroupPool(pool, chunkLists, propKey) {
     pool.count = 0;
     pool.sphereCount = 0;
     let culled = 0;
+    const showSpheres = DEBUG_CONFIG.enabled && DEBUG_CONFIG.showPropSpheres;
 
     for (const chunkData of chunkLists) {
         const group = chunkData[propKey];
@@ -94,7 +141,7 @@ function updatePropGroupPool(pool, chunkLists, propKey) {
             pool.count++;
         }
 
-        if (DEBUG_CONFIG.enabled && pool.sphereCount < pool.maxGroups) {
+        if (showSpheres && pool.sphereCount < pool.maxGroups) {
             dummyObj.position.copy(group.sphere.center);
             dummyObj.rotation.set(0, 0, 0);
             dummyObj.scale.setScalar(group.sphere.radius);
@@ -108,12 +155,13 @@ function updatePropGroupPool(pool, chunkLists, propKey) {
         im.instanceMatrix.needsUpdate = true;
     }
 
-    pool.sphereWire.visible = DEBUG_CONFIG.enabled;
-    pool.sphereWire.count = DEBUG_CONFIG.enabled ? pool.sphereCount : 0;
-    if (DEBUG_CONFIG.enabled) pool.sphereWire.instanceMatrix.needsUpdate = true;
+    pool.sphereWire.visible = showSpheres;
+    pool.sphereWire.count = showSpheres ? pool.sphereCount : 0;
+    if (showSpheres) pool.sphereWire.instanceMatrix.needsUpdate = true;
 
     return culled;
 }
+
 
 export function resizeViewport(viewportWrap, gameCanvas, debugCanvas, renderer, camera) {
     const w = viewportWrap.clientWidth || 800;

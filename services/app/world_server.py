@@ -226,7 +226,271 @@ def get_base_surface_y(seed: int, x: float, z: float) -> float:
 #     return d
 
 
-# # # #### version 6 of cave formation
+# # # # #### version 6 of cave formation
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     surf_y = get_base_surface_y(seed, x, z)
+#     d = max(-2.5, y - surf_y)
+
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
+
+#     # Surface entrance mask: keeps most caves hidden underground for digging,
+#     # while opening rare natural cave mouths at specific spots
+#     entrance_mask = math.sin(x * 0.013 + s * 2.1) * math.cos(z * 0.013 - s * 1.7)
+#     max_y = surf_y + 1.5 if entrance_mask > 0.68 else surf_y - 4.5
+
+#     if y < max_y:
+#         # 1. Strong 3D domain warp so paths twist, turn, and change pitch unpredictably
+#         wx = (
+#             x
+#             + math.sin(y * 0.048 + z * 0.031 + s) * 15.0
+#             + math.cos(z * 0.095 - y * 0.052 + s * 1.3) * 5.5
+#         )
+#         wy = (
+#             y
+#             + math.cos(x * 0.041 + z * 0.044 - s) * 8.5
+#             + math.sin(x * 0.088 - z * 0.073 + s * 0.7) * 3.2
+#         )
+#         wz = (
+#             z
+#             + math.cos(y * 0.048 + x * 0.031 - s) * 15.0
+#             + math.sin(x * 0.095 + y * 0.052 - s * 1.7) * 5.5
+#         )
+
+#         # High-frequency rock roughness for jagged walls and natural floors
+#         roughness = (
+#             math.sin(x * 0.22 + z * 0.19 + s) * math.cos(y * 0.26 - s) * 0.35
+#             + math.sin(x * 0.47 - y * 0.41 + z * 0.38) * 0.15
+#         )
+
+#         carve = 0.0
+
+#         # 2. WORM A: Primary winding tunnels (changes shape/width along path)
+#         a1 = math.sin(wx * 0.038 + wy * 0.062 + s)
+#         a2 = math.cos(wz * 0.038 - wy * 0.054 - s * 1.1)
+#         dist_a = math.hypot(a1, a2)
+#         mod_a = 0.55 + 0.65 * math.sin(wx * 0.022 - wz * 0.027 + wy * 0.035 + s)
+#         rad_a = 0.36 * mod_a
+#         if dist_a < rad_a:
+#             p = 1.0 - (dist_a / rad_a)
+#             carve = max(carve, (p * p * 11.5) + (roughness * p * 4.5))
+
+#         # 3. WORM B: Secondary branching tunnels at an offset angle (creates junctions/forks)
+#         b1 = math.sin((wx * 0.046 - wz * 0.024) + wy * 0.045 + s * 2.3)
+#         b2 = math.cos((wz * 0.046 + wx * 0.024) - wy * 0.052 + s * 1.9)
+#         dist_b = math.hypot(b1, b2)
+#         mod_b = 0.45 + 0.65 * math.cos(wx * 0.031 + wz * 0.021 - wy * 0.028 - s)
+#         rad_b = 0.31 * mod_b
+#         if dist_b < rad_b:
+#             p = 1.0 - (dist_b / rad_b)
+#             carve = max(carve, (p * p * 10.5) + (roughness * p * 4.0))
+
+#         # 4. TUMBLING CAVERNS: Large hollowed-out rooms deeper underground
+#         if y < surf_y - 10.0:
+#             chamber_field = (
+#                 math.sin(wx * 0.021 + s * 0.8)
+#                 * math.cos(wy * 0.032 - s * 1.2)
+#                 * math.sin(wz * 0.021 + s * 1.5)
+#             )
+#             # Threshold controls how rare/large the giant rooms are (lower = bigger/more frequent)
+#             if chamber_field > 0.42:
+#                 p = (chamber_field - 0.42) / 0.58
+#                 carve = max(carve, (p * 16.0) + (roughness * 3.5))
+
+#         if carve > 0.0:
+#             d += carve
+
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+#     return d
+
+# # # # # #### version 7 of cave formation
+# def _hash3(ix: int, iy: int, iz: int, seed: int) -> float:
+#     n = (ix * 374761393 + iy * 668265263 + iz * 2147483647 + seed * 1274126177) & 0xFFFFFFFF
+#     n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+#     return ((n ^ (n >> 16)) & 0xFFFF) / 32768.0 - 1.0
+
+
+# def _noise3(x: float, y: float, z: float, seed: int) -> float:
+#     ix = math.floor(x)
+#     iy = math.floor(y)
+#     iz = math.floor(z)
+#     fx = x - ix
+#     fy = y - iy
+#     fz = z - iz
+#     ux = fx * fx * (3.0 - 2.0 * fx)
+#     uy = fy * fy * (3.0 - 2.0 * fy)
+#     uz = fz * fz * (3.0 - 2.0 * fz)
+
+#     c000 = _hash3(ix, iy, iz, seed)
+#     c100 = _hash3(ix + 1, iy, iz, seed)
+#     c010 = _hash3(ix, iy + 1, iz, seed)
+#     c110 = _hash3(ix + 1, iy + 1, iz, seed)
+#     c001 = _hash3(ix, iy, iz + 1, seed)
+#     c101 = _hash3(ix + 1, iy, iz + 1, seed)
+#     c011 = _hash3(ix, iy + 1, iz + 1, seed)
+#     c111 = _hash3(ix + 1, iy + 1, iz + 1, seed)
+
+#     x00 = c000 + (c100 - c000) * ux
+#     x10 = c010 + (c110 - c010) * ux
+#     x01 = c001 + (c101 - c001) * ux
+#     x11 = c011 + (c111 - c011) * ux
+#     y0 = x00 + (x10 - x00) * uy
+#     y1 = x01 + (x11 - x01) * uy
+#     return y0 + (y1 - y0) * uz
+
+
+# def get_density(seed: int, x: float, y: float, z: float) -> float:
+#     surf_y = get_base_surface_y(seed, x, z)
+#     d = max(-2.5, y - surf_y)
+
+#     s = seed * 0.017
+#     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
+
+#     # Non-repeating surface entrance mask (rare natural openings, mostly buried for digging)
+#     entrance_noise = _noise3(x * 0.018, 0.0, z * 0.018, seed + 11)
+#     max_y = surf_y + 1.5 if entrance_noise > 0.56 else surf_y - 3.8
+
+#     if y < max_y:
+#         # 1. Aperiodic 3D domain warp (breaks all grid symmetry; keeps Y warp gentler for walkable grades)
+#         warp_x = _noise3(x * 0.024, y * 0.028, z * 0.024, seed + 101) * 18.0
+#         warp_y = _noise3(x * 0.026, y * 0.032, z * 0.026, seed + 202) * 7.5
+#         warp_z = _noise3(x * 0.024, y * 0.028, z * 0.024, seed + 303) * 18.0
+
+#         wx = x + warp_x + math.sin(z * 0.055 + y * 0.04 + s) * 4.5
+#         wy = y + warp_y + math.cos(x * 0.045 - z * 0.045 - s) * 2.2
+#         wz = z + warp_z + math.cos(x * 0.055 - y * 0.04 - s) * 4.5
+
+#         # Organic rock roughness
+#         roughness = (
+#             _noise3(x * 0.14, y * 0.18, z * 0.14, seed + 404) * 0.65
+#             + math.sin(x * 0.31 + z * 0.27 + s) * math.cos(y * 0.35) * 0.2
+#         )
+
+#         # Stretch Y slightly so tunnels and caverns are wider than tall (more walkable floors)
+#         wy_walk = wy * 1.45
+
+#         carve = 0.0
+
+#         # 2. WORM A: Main wide arterial tunnels (generous gauge + stays open longer)
+#         a1 = math.sin(wx * 0.034 + wy_walk * 0.042 + s)
+#         a2 = math.cos(wz * 0.034 - wy_walk * 0.039 - s * 1.1)
+#         dist_a = math.hypot(a1, a2)
+#         gauge_a = _noise3(wx * 0.022, wy * 0.022, wz * 0.022, seed + 505)
+#         # Base radius stays >= 0.28 so main tunnels rarely fizzle out immediately
+#         rad_a = 0.36 + max(-0.08, gauge_a * 0.22)
+#         if dist_a < rad_a:
+#             p = 1.0 - (dist_a / rad_a)
+#             carve = max(carve, (p * p * 12.5) + (roughness * p * 3.8))
+
+#         # 3. WORM B: Primary branching network (crosses Worm A to create forks & loops)
+#         b1 = math.sin((wx * 0.043 - wz * 0.026) + wy_walk * 0.046 + s * 2.3)
+#         b2 = math.cos((wz * 0.043 + wx * 0.026) - wy_walk * 0.044 + s * 1.9)
+#         dist_b = math.hypot(b1, b2)
+#         gauge_b = _noise3(wx * 0.028, wy * 0.028, wz * 0.028, seed + 606)
+#         rad_b = 0.31 + gauge_b * 0.20
+#         if dist_b < rad_b:
+#             p = 1.0 - (dist_b / rad_b)
+#             carve = max(carve, (p * p * 11.0) + (roughness * p * 3.5))
+
+#         # 4. WORM C: Tighter side-passages & vertical connectors
+#         c1 = math.sin((wx * 0.031 + wz * 0.048) - wy * 0.068 - s * 0.7)
+#         c2 = math.cos((wz * 0.031 - wx * 0.048) + wy * 0.062 + s * 1.4)
+#         dist_c = math.hypot(c1, c2)
+#         gauge_c = _noise3(wx * 0.035, wy * 0.035, wz * 0.035, seed + 707)
+#         rad_c = 0.24 + gauge_c * 0.16
+#         if dist_c < rad_c:
+#             p = 1.0 - (dist_c / rad_c)
+#             carve = max(carve, (p * p * 10.0) + (roughness * p * 3.2))
+
+#         # 5. ATTACHED ROOM BULBS: Swells tunnels into irregular chambers along their path
+#         nearest_worm = min(dist_a, dist_b)
+#         if nearest_worm < 0.55:
+#             bulb_noise = _noise3(wx * 0.036, wy * 0.045, wz * 0.036, seed + 808)
+#             if bulb_noise > 0.22:
+#                 bulb_rad = 0.35 + (bulb_noise - 0.22) * 0.75
+#                 if nearest_worm < bulb_rad:
+#                     p = 1.0 - (nearest_worm / bulb_rad)
+#                     carve = max(carve, (p * 14.0) + (roughness * 3.0))
+
+#         # 6. APERIODIC LARGE CAVERNS: Truly irregular sizes, shapes, and walkable terraced floors
+#         if y < surf_y - 9.0:
+#             cavern_shape = (
+#                 _noise3(wx * 0.017, wy * 0.028, wz * 0.017, seed + 909) * 0.72
+#                 + _noise3(wx * 0.041, wy * 0.055, wz * 0.041, seed + 1010) * 0.28
+#             )
+#             # Threshold varies regionally so some caverns are huge halls and others are small pockets
+#             local_thresh = 0.34 + _noise3(x * 0.008, 0.0, z * 0.008, seed + 1111) * 0.14
+#             if cavern_shape > local_thresh:
+#                 p = (cavern_shape - local_thresh) / (1.0 - local_thresh)
+#                 # Flatten bottom slightly so big rooms have walkable floors instead of deep funnel pits
+#                 floor_bias = max(0.0, math.sin(wy * 0.09 + s) * 0.25)
+#                 carve = max(carve, (p * 17.5) - floor_bias + (roughness * 2.8))
+
+#         if carve > 0.0:
+#             d += carve
+
+#     cx, cy, cz = get_chunk_coords_3d(x, y, z)
+#     for dx in (-1, 0, 1):
+#         for dy in (-1, 0, 1):
+#             for dz in (-1, 0, 1):
+#                 edits = terrain_edits.get(f"{cx+dx}:{cy+dy}:{cz+dz}")
+#                 if not edits:
+#                     continue
+#                 for ed in edits:
+#                     dist = math.hypot(x - ed["x"], y - ed["y"], z - ed["z"])
+#                     if dist < ed["r"]:
+#                         falloff = 1.0 - (dist / ed["r"])
+#                         d += ed["strength"] * (falloff * falloff)
+#     return d
+
+
+# # # # # #### version 8 of cave formation
+def _hash3(ix: int, iy: int, iz: int, seed: int) -> float:
+    n = (ix * 374761393 + iy * 668265263 + iz * 2147483647 + seed * 1274126177) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 32768.0 - 1.0
+
+
+def _noise3(x: float, y: float, z: float, seed: int) -> float:
+    ix = math.floor(x)
+    iy = math.floor(y)
+    iz = math.floor(z)
+    fx = x - ix
+    fy = y - iy
+    fz = z - iz
+    ux = fx * fx * (3.0 - 2.0 * fx)
+    uy = fy * fy * (3.0 - 2.0 * fy)
+    uz = fz * fz * (3.0 - 2.0 * fz)
+
+    c000 = _hash3(ix, iy, iz, seed)
+    c100 = _hash3(ix + 1, iy, iz, seed)
+    c010 = _hash3(ix, iy + 1, iz, seed)
+    c110 = _hash3(ix + 1, iy + 1, iz, seed)
+    c001 = _hash3(ix, iy, iz + 1, seed)
+    c101 = _hash3(ix + 1, iy, iz + 1, seed)
+    c011 = _hash3(ix, iy + 1, iz + 1, seed)
+    c111 = _hash3(ix + 1, iy + 1, iz + 1, seed)
+
+    x00 = c000 + (c100 - c000) * ux
+    x10 = c010 + (c110 - c010) * ux
+    x01 = c001 + (c101 - c001) * ux
+    x11 = c011 + (c111 - c011) * ux
+    y0 = x00 + (x10 - x00) * uy
+    y1 = x01 + (x11 - x01) * uy
+    return y0 + (y1 - y0) * uz
+
+
 def get_density(seed: int, x: float, y: float, z: float) -> float:
     surf_y = get_base_surface_y(seed, x, z)
     d = max(-2.5, y - surf_y)
@@ -234,71 +498,117 @@ def get_density(seed: int, x: float, y: float, z: float) -> float:
     s = seed * 0.017
     d += math.sin(x * 0.14 + y * 0.18 + s) * math.cos(z * 0.14 - s) * 1.4
 
-    # Surface entrance mask: keeps most caves hidden underground for digging,
-    # while opening rare natural cave mouths at specific spots
-    entrance_mask = math.sin(x * 0.013 + s * 2.1) * math.cos(z * 0.013 - s * 1.7)
-    max_y = surf_y + 1.5 if entrance_mask > 0.68 else surf_y - 4.5
+    # === TUNING KNOBS (Keep mirrored in worldClient.js) ===
+    CAVE_SPREAD = 2.4       # Higher = networks spaced further apart & longer tunnels (try 1.8 - 3.5)
+    ENTRANCE_RARITY = 0.64  # Higher = rarer surface openings (-1.0 to 1.0; 0.64 is quite rare)
+    DEEP_START = 18.0       # Depth (m) where dense branching & huge caverns begin ramping up
+    DEEP_FULL = 65.0        # Depth (m) where underground networks reach max density
+    # ======================================================
+
+    depth = surf_y - y
+
+    # Rare surface entrances; otherwise keep caves buried under a solid crust for digging
+    entrance_noise = _noise3((x / CAVE_SPREAD) * 0.025, 0.0, (z / CAVE_SPREAD) * 0.025, seed + 11)
+    max_y = surf_y + 1.5 if entrance_noise > ENTRANCE_RARITY else surf_y - 5.0
 
     if y < max_y:
-        # 1. Strong 3D domain warp so paths twist, turn, and change pitch unpredictably
-        wx = (
-            x
-            + math.sin(y * 0.048 + z * 0.031 + s) * 15.0
-            + math.cos(z * 0.095 - y * 0.052 + s * 1.3) * 5.5
+        # Depth factor: 0.0 near surface -> 1.0 deep underground
+        deep_t = max(0.0, min(1.0, (depth - DEEP_START) / max(1.0, DEEP_FULL - DEEP_START)))
+
+        # Regional cluster mask: makes shallow networks sparse & isolated, deep networks dense
+        region_noise = _noise3(
+            (x / CAVE_SPREAD) * 0.016,
+            y * 0.008,
+            (z / CAVE_SPREAD) * 0.016,
+            seed + 55,
         )
-        wy = (
-            y
-            + math.cos(x * 0.041 + z * 0.044 - s) * 8.5
-            + math.sin(x * 0.088 - z * 0.073 + s * 0.7) * 3.2
-        )
-        wz = (
-            z
-            + math.cos(y * 0.048 + x * 0.031 - s) * 15.0
-            + math.sin(x * 0.095 + y * 0.052 - s * 1.7) * 5.5
-        )
+        # Near surface requires region_noise > 0.22; deep underground opens almost everywhere (> -0.45)
+        region_thresh = 0.22 - deep_t * 0.67
 
-        # High-frequency rock roughness for jagged walls and natural floors
-        roughness = (
-            math.sin(x * 0.22 + z * 0.19 + s) * math.cos(y * 0.26 - s) * 0.35
-            + math.sin(x * 0.47 - y * 0.41 + z * 0.38) * 0.15
-        )
+        if region_noise > region_thresh:
+            # Stretch X/Z by CAVE_SPREAD so tunnels run much longer and wind over vast distances
+            sx = x / CAVE_SPREAD
+            sz = z / CAVE_SPREAD
 
-        carve = 0.0
+            # 1. Long-wavelength 3D domain warp for sweeping, organic paths
+            warp_x = _noise3(sx * 0.022, y * 0.022, sz * 0.022, seed + 101) * 14.0
+            warp_y = _noise3(sx * 0.024, y * 0.028, sz * 0.024, seed + 202) * 8.0
+            warp_z = _noise3(sx * 0.022, y * 0.022, sz * 0.022, seed + 303) * 14.0
 
-        # 2. WORM A: Primary winding tunnels (changes shape/width along path)
-        a1 = math.sin(wx * 0.038 + wy * 0.062 + s)
-        a2 = math.cos(wz * 0.038 - wy * 0.054 - s * 1.1)
-        dist_a = math.hypot(a1, a2)
-        mod_a = 0.55 + 0.65 * math.sin(wx * 0.022 - wz * 0.027 + wy * 0.035 + s)
-        rad_a = 0.36 * mod_a
-        if dist_a < rad_a:
-            p = 1.0 - (dist_a / rad_a)
-            carve = max(carve, (p * p * 11.5) + (roughness * p * 4.5))
+            wx = sx + warp_x + math.sin(sz * 0.05 + y * 0.035 + s) * 3.2
+            wy = y + warp_y + math.cos(sx * 0.04 - sz * 0.04 - s) * 2.2
+            wz = sz + warp_z + math.cos(sx * 0.05 - y * 0.035 - s) * 3.2
 
-        # 3. WORM B: Secondary branching tunnels at an offset angle (creates junctions/forks)
-        b1 = math.sin((wx * 0.046 - wz * 0.024) + wy * 0.045 + s * 2.3)
-        b2 = math.cos((wz * 0.046 + wx * 0.024) - wy * 0.052 + s * 1.9)
-        dist_b = math.hypot(b1, b2)
-        mod_b = 0.45 + 0.65 * math.cos(wx * 0.031 + wz * 0.021 - wy * 0.028 - s)
-        rad_b = 0.31 * mod_b
-        if dist_b < rad_b:
-            p = 1.0 - (dist_b / rad_b)
-            carve = max(carve, (p * p * 10.5) + (roughness * p * 4.0))
-
-        # 4. TUMBLING CAVERNS: Large hollowed-out rooms deeper underground
-        if y < surf_y - 10.0:
-            chamber_field = (
-                math.sin(wx * 0.021 + s * 0.8)
-                * math.cos(wy * 0.032 - s * 1.2)
-                * math.sin(wz * 0.021 + s * 1.5)
+            # High-frequency rock detail stays in world-space (x, y, z) so walls stay crisp
+            roughness = (
+                _noise3(x * 0.14, y * 0.18, z * 0.14, seed + 404) * 0.65
+                + math.sin(x * 0.31 + z * 0.27 + s) * math.cos(y * 0.35) * 0.2
             )
-            # Threshold controls how rare/large the giant rooms are (lower = bigger/more frequent)
-            if chamber_field > 0.42:
-                p = (chamber_field - 0.42) / 0.58
-                carve = max(carve, (p * 16.0) + (roughness * 3.5))
 
-        if carve > 0.0:
-            d += carve
+            # Flatten vertical profile slightly for walkable floors
+            wy_walk = wy * 1.35
+            carve = 0.0
+
+            # 2. WORM A: Long arterial tunnels (low-frequency gauge so they travel far before pinching)
+            a1 = math.sin(wx * 0.042 + wy_walk * 0.038 + s)
+            a2 = math.cos(wz * 0.042 - wy_walk * 0.035 - s * 1.1)
+            dist_a = math.hypot(a1, a2)
+            gauge_a = _noise3(wx * 0.012, wy * 0.015, wz * 0.012, seed + 505)
+            rad_a = 0.32 + max(-0.07, gauge_a * 0.18)
+            if dist_a < rad_a:
+                p = 1.0 - (dist_a / rad_a)
+                carve = max(carve, (p * p * 12.5) + (roughness * p * 3.8))
+
+            # 3. WORM B: Branching network (sparse near surface, heavily active as you go deeper)
+            b1 = math.sin((wx * 0.052 - wz * 0.031) + wy_walk * 0.042 + s * 2.3)
+            b2 = math.cos((wz * 0.052 + wx * 0.031) - wy_walk * 0.040 + s * 1.9)
+            dist_b = math.hypot(b1, b2)
+            gauge_b = _noise3(wx * 0.016, wy * 0.020, wz * 0.016, seed + 606)
+            rad_b = (0.20 + deep_t * 0.12) + gauge_b * 0.18
+            if dist_b < rad_b:
+                p = 1.0 - (dist_b / rad_b)
+                carve = max(carve, (p * p * 11.0) + (roughness * p * 3.5))
+
+            # 4. WORM C: Deep-layer dense cross-tunnels & vertical connectors
+            if deep_t > 0.15:
+                c1 = math.sin((wx * 0.038 + wz * 0.058) - wy * 0.062 - s * 0.7)
+                c2 = math.cos((wz * 0.038 - wx * 0.058) + wy * 0.058 + s * 1.4)
+                dist_c = math.hypot(c1, c2)
+                gauge_c = _noise3(wx * 0.022, wy * 0.025, wz * 0.022, seed + 707)
+                rad_c = (0.14 + deep_t * 0.14) + gauge_c * 0.15
+                if dist_c < rad_c:
+                    p = 1.0 - (dist_c / rad_c)
+                    carve = max(carve, (p * p * 10.0) + (roughness * p * 3.2))
+
+            # 5. ATTACHED ROOM BULBS: Periodic chambers swelling along tunnel paths
+            nearest_worm = min(dist_a, dist_b)
+            if nearest_worm < 0.52:
+                bulb_noise = _noise3(wx * 0.032, wy * 0.042, wz * 0.032, seed + 808)
+                if bulb_noise > 0.24:
+                    bulb_rad = 0.30 + (bulb_noise - 0.24) * 0.70
+                    if nearest_worm < bulb_rad:
+                        p = 1.0 - (nearest_worm / bulb_rad)
+                        carve = max(carve, (p * 14.0) + (roughness * 3.0))
+
+            # 6. MASSIVE DEEP CAVERNS: Rare mid-depth pockets, huge & frequent deep underground
+            if depth > 14.0:
+                cavern_shape = (
+                    _noise3(wx * 0.018, wy * 0.026, wz * 0.018, seed + 909) * 0.72
+                    + _noise3(wx * 0.042, wy * 0.052, wz * 0.042, seed + 1010) * 0.28
+                )
+                # Threshold drops with depth: 0.48 (rare mid-depth) -> 0.26 (huge deep halls)
+                depth_cavern_bias = deep_t * 0.22
+                local_thresh = (
+                    (0.48 - depth_cavern_bias)
+                    + _noise3(sx * 0.012, 0.0, sz * 0.012, seed + 1111) * 0.12
+                )
+                if cavern_shape > local_thresh:
+                    p = (cavern_shape - local_thresh) / (1.0 - local_thresh)
+                    floor_bias = max(0.0, math.sin(wy * 0.09 + s) * 0.25)
+                    carve = max(carve, (p * 18.0) - floor_bias + (roughness * 2.8))
+
+            if carve > 0.0:
+                d += carve
 
     cx, cy, cz = get_chunk_coords_3d(x, y, z)
     for dx in (-1, 0, 1):
@@ -313,6 +623,10 @@ def get_density(seed: int, x: float, y: float, z: float) -> float:
                         falloff = 1.0 - (dist / ed["r"])
                         d += ed["strength"] * (falloff * falloff)
     return d
+
+
+
+
 
 def get_mesh_density(seed: int, x: float, y: float, z: float) -> float:
     """Trilinearly interpolates the 1.5m voxel grid corners so server feet match the visual mesh 1:1."""

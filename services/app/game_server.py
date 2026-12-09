@@ -74,7 +74,8 @@ def movement_system(registry: dict, dt: float):
         if bvh_pos is not None:
             bx, by, bz = bvh_pos
             dist = math.hypot(bx - registry["pos_x"][eid], bz - registry["pos_z"][eid])
-            if dist <= 12.0:
+            # if dist <= 12.0:
+            if dist <= max(12.0, registry["walk_speed"] * 2.5):
                 bvx, bvz = inp.get("bvh_vel", (0.0, 0.0))
                 registry["pos_x"][eid] = round(bx, 4)
                 registry["pos_y"][eid] = round(by, 4)
