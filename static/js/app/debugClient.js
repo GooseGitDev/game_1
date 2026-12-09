@@ -326,17 +326,19 @@ function buildDebugPanel(viewportWrap, registry) {
     );
     panelEl.appendChild(ambientSlider.wrap);
 
-    // 5. Cave Darkening Rate Slider
+    // 5. Cave Darkening Rate Slider (default 2.00x, adjustable 0.0 -> 4.0)
     const caveDimSlider = makeSliderControl(
-        'Cave Darkening', 0.0, 2.0, 0.05, CAVE_DARKNESS_SCALE,
+        // 'Cave Darkening', 0.0, 4.0, 0.05, CAVE_DARKNESS_SCALE,
+        'Cave Darkening', 0.0, 5.0, 0.05, CAVE_DARKNESS_SCALE,
         (v) => `${v.toFixed(2)}x`,
         (val) => setLightingParams({ caveDarkness: val })
     );
     panelEl.appendChild(caveDimSlider.wrap);
 
-    // 6. Torch Intensity Slider
+    // 6. Torch Intensity Slider (default 6.0, adjustable 0.0 -> 12.0)
     const torchSlider = makeSliderControl(
-        'Torch Brightness', 0.0, 6.0, 0.1, TORCH_LIGHT_INTENSITY,
+        // 'Torch Brightness', 0.0, 12.0, 0.2, TORCH_LIGHT_INTENSITY,
+        'Torch Brightness', 0.0, 100.0, 0.2, TORCH_LIGHT_INTENSITY,
         (v) => `${v.toFixed(1)}`,
         (val) => setLightingParams({ torchIntensity: val })
     );

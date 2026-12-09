@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DEBUG_CONFIG } from './debugClient.js';
 import { buildSurfaceNetsGeometry } from './isosurfaceClient.js';
 import { MeshBVH } from 'three-mesh-bvh';
+import { getProceduralTexture } from './textureFactoryClient.js';
 
 // export const CHUNK_SIZE = 16;   // 16m x 16m x 16m true 3D cubic chunks
 // export const VOXEL_SIZE = 1.0;  // 1.0m resolution (smooth curves & caves)
@@ -834,8 +835,8 @@ export function getDensity(seed, x, y, z) {
 
 
 export let AMBIENT_LIGHT_SCALE = 1.0;   // Debug slider: 0.0 -> 3.0
-export let CAVE_DARKNESS_SCALE = 1.0;   // Debug slider: 0.0 (no cave dim) -> 2.0 (fast dark)
-export let TORCH_LIGHT_INTENSITY = 2.4; // Debug slider: 0.0 -> 6.0
+export let CAVE_DARKNESS_SCALE = 2.0;   // Debug slider: 0.0 (no cave dim) -> 2.0 (fast dark)
+export let TORCH_LIGHT_INTENSITY = 6.0; // Debug slider: 0.0 -> 6.0
 
 export function setLightingParams({ ambientScale, caveDarkness, torchIntensity }) {
     if (ambientScale !== undefined) AMBIENT_LIGHT_SCALE = ambientScale;
@@ -1353,12 +1354,23 @@ function buildTerrainChunk3D(seed, cx, cy, cz) {
     if (geom) {
         geom.boundsTree = new MeshBVH(geom);
 
+        // const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+        //     color: cy < 0 ? 0x454952 : 0x3b5238,
+        //     flatShading: true,
+        //     roughness: 0.9,
+        //     side: THREE.DoubleSide
+        // }));
+
+        const terrainTex = getProceduralTexture(cy < 0 ? 'terrain_stone' : 'terrain_grass', 64);
         const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
-            color: cy < 0 ? 0x454952 : 0x3b5238,
+            map: terrainTex,
+            bumpMap: terrainTex,
+            bumpScale: 0.08,
             flatShading: true,
-            roughness: 0.9,
+            roughness: 0.92,
             side: THREE.DoubleSide
         }));
+
         mesh.name = 'terrainMesh';
         mesh.updateMatrixWorld();
         group.add(mesh);
