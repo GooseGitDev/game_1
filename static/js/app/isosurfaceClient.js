@@ -129,29 +129,27 @@ export function buildSurfaceNetsGeometry(size, voxelSize, originX, originY, orig
     const indexedGeom = new THREE.BufferGeometry();
     indexedGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     indexedGeom.setIndex(indices);
+    // Compute shared vertex normals BEFORE toNonIndexed so chunk boundaries have zero normal seams
+    indexedGeom.computeVertexNormals();
 
-    // Convert to non-indexed so every triangle gets its own face normal & consistent planar UVs (zero stretching!)
     const geom = indexedGeom.toNonIndexed();
     indexedGeom.dispose();
-    geom.computeVertexNormals();
 
     const posAttr = geom.attributes.position;
     const uvs = new Float32Array(posAttr.count * 2);
-    const texScale = 0.35; // 1 texture repeat per ~2.85 meters
+    const texScale = 0.35;
 
     for (let i = 0; i < posAttr.count; i += 3) {
         const x0 = posAttr.getX(i),     y0 = posAttr.getY(i),     z0 = posAttr.getZ(i);
         const x1 = posAttr.getX(i + 1), y1 = posAttr.getY(i + 1), z1 = posAttr.getZ(i + 1);
         const x2 = posAttr.getX(i + 2), y2 = posAttr.getY(i + 2), z2 = posAttr.getZ(i + 2);
 
-        // Compute true face normal for this single triangle
         const ux = x1 - x0, uy = y1 - y0, uz = z1 - z0;
         const vx = x2 - x0, vy = y2 - y0, vz = z2 - z0;
         const fnx = Math.abs(uy * vz - uz * vy);
         const fny = Math.abs(uz * vx - ux * vz);
         const fnz = Math.abs(ux * vy - uy * vx);
 
-        // Project all 3 vertices onto the SAME dominant axis so UVs never stretch across edges
         for (let k = 0; k < 3; k++) {
             const px = posAttr.getX(i + k);
             const py = posAttr.getY(i + k);
@@ -173,11 +171,6 @@ export function buildSurfaceNetsGeometry(size, voxelSize, originX, originY, orig
     geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     return geom;
 }
-
-
-
-
-
 
 
 

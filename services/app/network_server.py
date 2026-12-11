@@ -202,6 +202,146 @@ def handle_drop(registry: dict, eid: int):
     registry["yaw"][held] = round(yaw, 2)
     registry["layer"][held] = layer
 
+# async def handle_fire(registry: dict, eid: int, origin: list | None, direction: list | None):
+#     held = registry["held_item"][eid]
+#     if held is None:
+#         return
+
+#     itype = registry["item_type"].get(held)
+#     yaw = registry["yaw"][eid]
+
+#     char_origin = [registry["pos_x"][eid], registry["pos_y"][eid] + 1.45, registry["pos_z"][eid]]
+#     aim_dir = (direction if direction and len(direction) == 3 else [-math.sin(yaw), -0.35, -math.cos(yaw)])
+
+#     if itype == "pickaxe":
+#         hit = raycast_terrain_hit(registry["seed"], char_origin, aim_dir, max_reach=4.5)
+#         edit = add_terrain_edit(hit[0], hit[1], hit[2], radius=2.4, strength=3.6) if hit else None
+
+#         msg = json.dumps({"type": "SWING", "actorId": eid, "itemId": held, "edit": edit})
+#         for ws in list(registry["ws_to_id"].keys()):
+#             try:
+#                 await ws.send_text(msg)
+#             except Exception:
+#                 pass
+#         return
+
+#     if itype != "crossbow":
+#         return
+
+#     ox, oy, oz = (origin if origin and len(origin) == 3 else char_origin)
+#     dx, dy, dz = aim_dir
+#     dlen = math.hypot(dx, dy, dz) or 1.0
+#     dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
+
+#     max_range = 60.0
+#     best_t = max_range
+#     hit_id = None
+
+#     for tid, kind in registry["kind"].items():
+#         if tid == eid or registry["layer"][tid] != registry["layer"][eid]:
+#             continue
+#         if kind == "item" and registry["item_state"][tid] != "world":
+#             continue
+
+#         cx = registry["pos_x"][tid]
+#         cy = registry["pos_y"][tid] + (0.9 if kind == "character" else 0.2)
+#         cz = registry["pos_z"][tid]
+#         radius = 0.55 if kind == "character" else 0.4
+
+#         vx, vy, vz = cx - ox, cy - oy, cz - oz
+#         proj = vx * dx + vy * dy + vz * dz
+#         if proj < 0 or proj > best_t:
+#             continue
+#         dist_sq = (vx * vx + vy * vy + vz * vz) - proj * proj
+#         if dist_sq <= radius * radius:
+#             best_t = proj
+#             hit_id = tid
+
+#     end_pt = [round(ox + dx * best_t, 2), round(oy + dy * best_t, 2), round(oz + dz * best_t, 2)]
+#     shot_msg = json.dumps({
+#         "type": "SHOT",
+#         "shooterId": eid,
+#         "hitId": hit_id,
+#         "dist": round(best_t, 1),
+#         "start": [round(ox, 2), round(oy, 2), round(oz, 2)],
+#         "end": end_pt
+#     })
+#     for ws in list(registry["ws_to_id"].keys()):
+#         try:
+#             await ws.send_text(shot_msg)
+#         except Exception:
+#             pass
+
+# async def handle_fire(registry: dict, eid: int, origin: list | None, direction: list | None):
+#     held = registry["held_item"][eid]
+#     if held is None:
+#         return
+
+#     itype = registry["item_type"].get(held)
+#     yaw = registry["yaw"][eid]
+
+#     char_origin = [registry["pos_x"][eid], registry["pos_y"][eid] + 1.45, registry["pos_z"][eid]]
+#     aim_dir = (direction if direction and len(direction) == 3 else [-math.sin(yaw), -0.35, -math.cos(yaw)])
+
+#     if itype == "pickaxe":
+#         hit = raycast_terrain_hit(registry["seed"], char_origin, aim_dir, max_reach=4.5)
+#         edit = add_terrain_edit(registry["seed"], hit[0], hit[1], hit[2], radius=2.4, strength=3.6) if hit else None
+
+#         msg = json.dumps({"type": "SWING", "actorId": eid, "itemId": held, "edit": edit})
+#         for ws in list(registry["ws_to_id"].keys()):
+#             try:
+#                 await ws.send_text(msg)
+#             except Exception:
+#                 pass
+#         return
+
+#     if itype != "crossbow":
+#         return
+
+#     ox, oy, oz = (origin if origin and len(origin) == 3 else char_origin)
+#     dx, dy, dz = aim_dir
+#     dlen = math.hypot(dx, dy, dz) or 1.0
+#     dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
+
+#     max_range = 60.0
+#     best_t = max_range
+#     hit_id = None
+
+#     for tid, kind in registry["kind"].items():
+#         if tid == eid or registry["layer"][tid] != registry["layer"][eid]:
+#             continue
+#         if kind == "item" and registry["item_state"][tid] != "world":
+#             continue
+
+#         cx = registry["pos_x"][tid]
+#         cy = registry["pos_y"][tid] + (0.9 if kind == "character" else 0.2)
+#         cz = registry["pos_z"][tid]
+#         radius = 0.55 if kind == "character" else 0.4
+
+#         vx, vy, vz = cx - ox, cy - oy, cz - oz
+#         proj = vx * dx + vy * dy + vz * dz
+#         if proj < 0 or proj > best_t:
+#             continue
+#         dist_sq = (vx * vx + vy * vy + vz * vz) - proj * proj
+#         if dist_sq <= radius * radius:
+#             best_t = proj
+#             hit_id = tid
+
+#     end_pt = [round(ox + dx * best_t, 2), round(oy + dy * best_t, 2), round(oz + dz * best_t, 2)]
+#     shot_msg = json.dumps({
+#         "type": "SHOT",
+#         "shooterId": eid,
+#         "hitId": hit_id,
+#         "dist": round(best_t, 1),
+#         "start": [round(ox, 2), round(oy, 2), round(oz, 2)],
+#         "end": end_pt
+#     })
+#     for ws in list(registry["ws_to_id"].keys()):
+#         try:
+#             await ws.send_text(shot_msg)
+#         except Exception:
+#             pass
+
 async def handle_fire(registry: dict, eid: int, origin: list | None, direction: list | None):
     held = registry["held_item"][eid]
     if held is None:
@@ -211,11 +351,16 @@ async def handle_fire(registry: dict, eid: int, origin: list | None, direction: 
     yaw = registry["yaw"][eid]
 
     char_origin = [registry["pos_x"][eid], registry["pos_y"][eid] + 1.45, registry["pos_z"][eid]]
+    ray_origin = char_origin
+    if origin and len(origin) == 3:
+        if math.hypot(origin[0] - char_origin[0], origin[2] - char_origin[2]) <= 4.0:
+            ray_origin = [float(origin[0]), float(origin[1]), float(origin[2])]
+
     aim_dir = (direction if direction and len(direction) == 3 else [-math.sin(yaw), -0.35, -math.cos(yaw)])
 
     if itype == "pickaxe":
-        hit = raycast_terrain_hit(registry["seed"], char_origin, aim_dir, max_reach=4.5)
-        edit = add_terrain_edit(hit[0], hit[1], hit[2], radius=2.4, strength=3.6) if hit else None
+        hit = raycast_terrain_hit(registry["seed"], ray_origin, aim_dir, max_reach=4.8)
+        edit = add_terrain_edit(registry["seed"], hit[0], hit[1], hit[2], radius=2.4, strength=3.6) if hit else None
 
         msg = json.dumps({"type": "SWING", "actorId": eid, "itemId": held, "edit": edit})
         for ws in list(registry["ws_to_id"].keys()):
@@ -228,7 +373,7 @@ async def handle_fire(registry: dict, eid: int, origin: list | None, direction: 
     if itype != "crossbow":
         return
 
-    ox, oy, oz = (origin if origin and len(origin) == 3 else char_origin)
+    ox, oy, oz = ray_origin
     dx, dy, dz = aim_dir
     dlen = math.hypot(dx, dy, dz) or 1.0
     dx, dy, dz = dx / dlen, dy / dlen, dz / dlen
@@ -271,6 +416,8 @@ async def handle_fire(registry: dict, eid: int, origin: list | None, direction: 
             await ws.send_text(shot_msg)
         except Exception:
             pass
+
+
 
 # async def broadcast_state(registry: dict):
 #     if not registry["id_to_ws"]:

@@ -4,7 +4,7 @@ import time
 import traceback
 from services.app.ecs_registry_server import create_registry
 from services.app.network_server import broadcast_state
-from services.app.world_server import solve_character_move
+from services.app.world_server import solve_character_move, step_water_flood
 
 server_registry = create_registry()
 
@@ -138,6 +138,23 @@ def movement_system(registry: dict, dt: float):
 
 DAY_LENGTH_SEC = 240.0  # 4-minute full day/night cycle
 
+# async def run_server_loop(registry: dict, tick_rate: int = 30):
+#     tick_duration = 1.0 / tick_rate
+#     last_time = time.perf_counter()
+#     while True:
+#         now = time.perf_counter()
+#         dt = min(0.1, now - last_time)
+#         last_time = now
+#         try:
+#             registry["world_time"] = (registry.get("world_time", 0.28) + dt / DAY_LENGTH_SEC) % 1.0
+#             movement_system(registry, dt)
+#             await broadcast_state(registry)
+#         except Exception:
+#             traceback.print_exc()
+#         elapsed = time.perf_counter() - now
+#         await asyncio.sleep(max(0.0, tick_duration - elapsed))
+
+
 async def run_server_loop(registry: dict, tick_rate: int = 30):
     tick_duration = 1.0 / tick_rate
     last_time = time.perf_counter()
@@ -147,15 +164,13 @@ async def run_server_loop(registry: dict, tick_rate: int = 30):
         last_time = now
         try:
             registry["world_time"] = (registry.get("world_time", 0.28) + dt / DAY_LENGTH_SEC) % 1.0
+            step_water_flood(registry["seed"], budget=35)
             movement_system(registry, dt)
             await broadcast_state(registry)
         except Exception:
             traceback.print_exc()
         elapsed = time.perf_counter() - now
         await asyncio.sleep(max(0.0, tick_duration - elapsed))
-
-
-
 
 
 
